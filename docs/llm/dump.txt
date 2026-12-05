@@ -1,0 +1,624 @@
+# terlingua-android export 2026-12-05T22:01:58Z
+# Full text of source, config and README. Content files: file tree only. Binary files: path only.
+
+## File Tree (git-tracked)
+.gitignore
+README.md
+app/
+  build.gradle.kts
+  src/
+    main/
+      AndroidManifest.xml
+      java/
+        com/
+          example/
+            scribblepad/
+              MainActivity.kt
+              Pad.kt
+      res/
+        drawable/
+          ic_launcher_foreground.xml
+        mipmap-anydpi/
+          ic_launcher.xml
+docs/
+  architecture.md
+export.sh
+gradle.properties
+gradle/
+  gradle-daemon-jvm.properties
+  libs.versions.toml
+  wrapper/
+    gradle-wrapper.properties
+settings.gradle.kts
+
+## Files
+
+==> .gitignore <==
+*.apk
+*.aab
+*.aar
+*.ap_
+*.dex
+.gradle/
+.kotlin/
+/build/
+/app/build/
+/build-logic/build/
+/build-logic/.gradle/
+/build-logic/.kotlin/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+.DS_Store
+Thumbs.db
+*.jks
+*.keystore
+release.keystore
+release.keystore.base64
+keystore.properties
+local.properties
+password.sh
+password.log
+
+==> README.md <==
+# Scribble Pad
+
+A tiny black-on-white scribble pad for Android phones and tablets. Write with a stylus or a finger, tap **Save**, and the page is stored as a PNG named after the moment you saved it, for example `scribble-pad-2026-10-01-14-30-05.png`.
+
+It runs on Android 8.0 and newer and targets Android 17 (API 37), so it behaves like a current app on Android 16 phones such as the Moto G Stylus 2025.
+
+## Using it
+
+| Button | What it does |
+| --- | --- |
+| Undo | Removes the last stroke. |
+| Clear | Wipes the page. Clear can't be undone, so save first. |
+| Save | Saves the page to your folder. The first time, it asks you to pick the folder. |
+| Save to… | Picks a different folder, then saves there. On an empty page it only sets the folder. |
+
+Saving leaves the page on screen, so you can keep writing or tap Clear to start the next note. The PNG is exactly the paper area you see, black ink on white, at the screen's resolution. A blank page is never saved.
+
+The folder picker is Android's own, so the app needs no storage permission, and any folder the picker offers works, including SD cards and cloud apps that support folders. Android doesn't let apps use the top level of a storage device or the Download folder itself, so create a folder in the picker (for example `Documents/Notes`) and choose that. The app remembers the folder until you pick another one.
+
+If a save fails, for example because the folder was deleted, a message says so and the page stays as it was. Use Save to… to choose a folder again.
+
+## Install on your phone
+
+You need the latest stable [Android Studio](https://developer.android.com/studio). It must support Android Gradle Plugin 9.4.
+
+1. Open this folder in Android Studio and let the Gradle sync finish. Android Studio fetches Gradle 9.8.0 and the Android 17 SDK platform if they're missing; accept the SDK license if it asks.
+2. On the phone, enable Developer options (Settings > About phone, tap Build number seven times), turn on USB debugging or Wireless debugging, and connect the phone.
+3. Open View > Tool Windows > Build Variants and set the app module to `release`. The release build is optimized by R8, so ink feels noticeably smoother than in the debug build.
+4. Press Run.
+
+The release build is signed with Android Studio's debug key, so it installs without extra setup. That's fine for your own devices. Publishing the app would need your own signing key and an application ID that doesn't start with `com.example`, which Google Play rejects.
+
+### Command line
+
+The Gradle wrapper scripts aren't included because Android Studio doesn't need them. To build from a terminal, install Gradle 9.6 or newer, open the project in Android Studio once so `local.properties` points at your SDK, and run `gradle wrapper --gradle-version 9.8.0` in this folder. After that, `./gradlew installRelease` builds and installs onto the connected phone.
+
+## Keeping it up to date
+
+Everything that changes with new releases lives in three files:
+
+- `gradle/libs.versions.toml`: Android Gradle Plugin, Kotlin, the Compose BOM, Activity, and Core.
+- `gradle/wrapper/gradle-wrapper.properties`: the Gradle version.
+- `app/build.gradle.kts`: `compileSdk` and `targetSdk`.
+
+A routine that works well in Android Studio:
+
+1. Run Tools > AGP Upgrade Assistant. It moves the Android Gradle Plugin to the newest version and raises Gradle when the new plugin needs it.
+2. Update the remaining entries in `gradle/libs.versions.toml`. Android Studio highlights outdated versions there. The Compose compiler plugin always uses the `kotlin` version, so the two can't drift apart.
+3. When a new Android version comes out, run Tools > Android SDK Upgrade Assistant, raise `compileSdk` and `targetSdk` to the new API level, and review that release's behavior changes for apps targeting it. The assistant walks through them, and they're also listed at [developer.android.com/about/versions](https://developer.android.com/about/versions).
+4. Build the release variant, draw something, save it, and check the PNG.
+
+There's one module, three libraries, no tests, and no annotation processing, so most upgrades are just version bumps. If the project lives on GitHub, Dependabot or Renovate can watch `gradle/libs.versions.toml` and open pull requests when new versions appear.
+
+## Customizing
+
+- File name prefix, ink width (`3.dp`), and button labels: `app/src/main/java/com/example/scribblepad/Pad.kt`.
+- App name: `app/src/main/AndroidManifest.xml`.
+- Application ID and version: `app/build.gradle.kts`.
+
+## Limitations
+
+- There's no palm rejection. Only the first finger or pen to touch the paper draws, so a palm that lands first makes a mark. Undo removes it.
+- With gesture navigation, a stroke that starts right at the left or right edge of the screen is taken as Back.
+- The page lives in memory. It survives rotation, folding, resizing, and switching apps, but if Android closes the app in the background, unsaved strokes are gone.
+- Strokes keep their screen position, so after rotating, ink outside the new paper area is hidden, and left out of saves, until you rotate back.
+- One page at a time. Saved PNGs can't be reopened for editing.
+
+See [docs/architecture.md](docs/architecture.md) for how the app works.
+
+==> app/build.gradle.kts <==
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.example.scribblepad"
+    compileSdk {
+        version = release(37)
+    }
+
+    defaultConfig {
+        applicationId = "com.example.scribblepad"
+        minSdk {
+            version = release(26)
+        }
+        targetSdk {
+            version = release(37)
+        }
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core)
+}
+
+==> app/src/main/AndroidManifest.xml <==
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:icon="@mipmap/ic_launcher"
+        android:label="Scribble Pad"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
+
+==> app/src/main/java/com/example/scribblepad/MainActivity.kt <==
+package com.example.scribblepad
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.geometry.Offset
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.ViewModel
+
+class PadViewModel : ViewModel() {
+    val strokes = mutableStateListOf<List<Offset>>()
+}
+
+class MainActivity : ComponentActivity() {
+    private val pad: PadViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.enableEdgeToEdge(window)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+        setContent { Pad(pad.strokes) }
+    }
+}
+
+==> app/src/main/java/com/example/scribblepad/Pad.kt <==
+package com.example.scribblepad
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+private val timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm-ss")
+
+@Composable
+fun Pad(strokes: SnapshotStateList<List<Offset>>) {
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    val scope = rememberCoroutineScope()
+    val layer = rememberGraphicsLayer()
+
+    suspend fun save(folder: Uri) {
+        if (strokes.isEmpty()) return
+        val name = "scribble-pad-${LocalDateTime.now().format(timestamp)}.png"
+        val message = runCatching {
+            val bitmap = layer.toImageBitmap().asAndroidBitmap()
+            withContext(Dispatchers.IO) {
+                val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
+                val file = DocumentsContract.createDocument(resolver, parent, "image/png", name)!!
+                resolver.openOutputStream(file)!!.use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            }
+            "Saved $name"
+        }.getOrDefault("Couldn't save. Try Save to…")
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        if (folder != null) {
+            resolver.persistedUriPermissions.forEach {
+                resolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            resolver.takePersistableUriPermission(folder, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            scope.launch { save(folder) }
+        }
+    }
+
+    MaterialTheme(colorScheme = lightColorScheme(primary = Color.Black)) {
+        Column(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { strokes.removeLastOrNull() }) { Text("Undo") }
+                TextButton(onClick = { strokes.clear() }) { Text("Clear") }
+                TextButton(onClick = { pickFolder.launch(null) }) { Text("Save to…") }
+                TextButton(onClick = {
+                    val folder = resolver.persistedUriPermissions.firstOrNull()?.uri
+                    if (folder == null) pickFolder.launch(null) else scope.launch { save(folder) }
+                }) { Text("Save") }
+            }
+            HorizontalDivider()
+            Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .clipToBounds()
+                    .drawWithContent {
+                        layer.record { this@drawWithContent.drawContent() }
+                        drawLayer(layer)
+                    }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            val stroke = mutableStateListOf(down.position)
+                            strokes += stroke
+                            do {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                change.historical.forEach { stroke += it.position }
+                                stroke += change.position
+                            } while (change.pressed)
+                        }
+                    },
+            ) {
+                drawRect(Color.White)
+                val ink = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                strokes.forEach { points ->
+                    val path = Path().apply {
+                        moveTo(points[0].x, points[0].y)
+                        points.forEach { lineTo(it.x, it.y) }
+                    }
+                    drawPath(path, Color.Black, style = ink)
+                }
+            }
+        }
+    }
+}
+
+==> app/src/main/res/drawable/ic_launcher_foreground.xml <==
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M30,64 C36,44 44,44 46,56 C48,68 56,68 60,52 C63,40 72,40 76,56"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6" />
+</vector>
+
+==> app/src/main/res/mipmap-anydpi/ic_launcher.xml <==
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/white" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+
+==> export.sh <==
+#!/usr/bin/env bash
+set -euo pipefail
+
+readonly PROJECT="terlingua-android"
+readonly CONTENT_PREFIX="content/"
+readonly SKIP_GLOBS=("docs/*")
+FULL=0
+
+usage() {
+    cat <<USAGE
+Usage: bash export.sh [-o FILE] [-f] [-- PATHSPEC...]
+
+Writes an LLM context dump of the repository (default: docs/llm/dump.txt).
+
+  File Tree                all git-tracked files (including ${CONTENT_PREFIX})
+  Source, config, docs     full text (excluding docs/ and ${CONTENT_PREFIX})
+  ${CONTENT_PREFIX}                 file tree only (excluded from dump text)
+  Binary files             path only
+
+  -o, --output FILE   write to FILE
+  -f, --full          include text files inside ${CONTENT_PREFIX} too
+  -h, --help          show this help
+
+PATHSPECs are passed to git ls-files to narrow the export:
+
+  bash export.sh -- app build-logic .github
+  bash export.sh -- ':!*Test*'
+  bash export.sh -f -o /tmp/book.txt -- content/books/my-book
+USAGE
+}
+
+matches_any() {
+    local path="$1" glob
+    shift
+    for glob in "$@"; do
+        [[ "$path" == $glob ]] && return 0
+    done
+    return 1
+}
+
+is_text() {
+    [[ ! -s "$1" ]] || LC_ALL=C grep -qI '' "$1"
+}
+
+classify() {
+    local path="$1"
+    if [[ "$path" == "$OUTPUT_REL" ]] || matches_any "$path" "${SKIP_GLOBS[@]}"; then
+        echo skip
+    elif [[ "$path" == "$CONTENT_PREFIX"* ]] && (( ! FULL )); then
+        echo content
+    elif ! is_text "$path"; then
+        echo binary
+    else
+        echo full
+    fi
+}
+
+render_tree() {
+    awk -F'/' '
+    {
+        matched = 1
+        for (i = 1; i <= NF; i++) {
+            if (matched && i < NF && i < prev_len && $i == prev[i]) {
+                continue
+            }
+            matched = 0
+            indent = ""
+            for (j = 1; j < i; j++) indent = indent "  "
+            printf "%s%s%s\n", indent, $i, (i < NF ? "/" : "")
+        }
+        delete prev
+        for (i = 1; i <= NF; i++) prev[i] = $i
+        prev_len = NF
+    }'
+}
+
+emit_file() {
+    printf '==> %s <==\n' "$1"
+    cat "$1"
+    [[ -z "$(tail -c 1 "$1")" ]] || echo
+    echo
+}
+
+write_dump() {
+    echo "# ${PROJECT} export $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    if (( FULL )); then
+        echo "# Full text of source, config, docs and content text files. Binary files: path only."
+    else
+        echo "# Full text of source, config and README. Content files: file tree only. Binary files: path only."
+    fi
+    echo
+
+    echo "## File Tree (git-tracked)"
+    if (( ${#TRACKED_FILES[@]} )); then
+        printf '%s\n' "${TRACKED_FILES[@]}" | render_tree
+    else
+        echo "(none)"
+    fi
+    echo
+
+    if (( ${#LISTED_FILES[@]} )); then
+        echo "## Path only"
+        printf '%s\n' "${LISTED_FILES[@]}"
+        echo
+    fi
+
+    echo "## Files"
+    echo
+    if (( ${#TEXT_FILES[@]} )); then
+        local path
+        for path in "${TEXT_FILES[@]}"; do
+            emit_file "$path"
+        done
+    fi
+}
+
+report() {
+    local bytes
+    bytes=$(wc -c < "$OUTPUT")
+    {
+        echo "Wrote ${OUTPUT}: ${bytes} bytes, ~$((bytes / 4)) tokens"
+        echo "  git-tracked files in tree: ${#TRACKED_FILES[@]}"
+        echo "  exported text files: ${#TEXT_FILES[@]}, content files (tree only): ${CONTENT_COUNT}, path only: ${#LISTED_FILES[@]}"
+        if (( ${#TEXT_FILES[@]} )); then
+            echo "  largest exported:"
+            local path
+            for path in "${TEXT_FILES[@]}"; do
+                printf '%s\t%s\n' "$(wc -c < "$path")" "$path"
+            done | sort -rn | head -n 10 | awk -F'\t' '{ printf "    %8d  %s\n", $1, $2 }'
+        fi
+    } >&2
+}
+
+main() {
+    local output="" path kind
+    local -a pathspecs=()
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -o|--output) output="$(realpath -m "$2")"; shift 2 ;;
+            -f|--full) FULL=1; shift ;;
+            -h|--help) usage; exit 0 ;;
+            --) shift; pathspecs=("$@"); break ;;
+            *) usage >&2; exit 1 ;;
+        esac
+    done
+
+    cd "$(git rev-parse --show-toplevel)"
+    OUTPUT="${output:-$PWD/docs/llm/dump.txt}"
+    OUTPUT_REL="$(realpath -m --relative-to="$PWD" "$OUTPUT")"
+
+    TRACKED_FILES=()
+    TEXT_FILES=()
+    LISTED_FILES=()
+    CONTENT_COUNT=0
+
+    while IFS= read -r path; do
+        [[ -n "$path" ]] || continue
+        TRACKED_FILES+=("$path")
+    done < <(git ls-files -- "${pathspecs[@]}" | LC_ALL=C sort -u)
+
+    while IFS= read -r path; do
+        [[ -f "$path" ]] || continue
+        kind="$(classify "$path")"
+        case "$kind" in
+            skip) ;;
+            content) ((CONTENT_COUNT += 1)) ;;
+            binary) LISTED_FILES+=("$path") ;;
+            full) TEXT_FILES+=("$path") ;;
+        esac
+    done < <(git ls-files --cached --others --exclude-standard -- "${pathspecs[@]}" | LC_ALL=C sort -u)
+
+    mkdir -p "$(dirname "$OUTPUT")"
+    write_dump > "$OUTPUT"
+    report
+}
+
+main "$@"
+
+==> gradle.properties <==
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+
+==> gradle/gradle-daemon-jvm.properties <==
+#This file is generated by updateDaemonJvm
+toolchainUrl.FREE_BSD.AARCH64=https\://api.foojay.io/disco/v3.0/ids/cf726b4a1c84b50457225f9bba6d7650/redirect
+toolchainUrl.FREE_BSD.X86_64=https\://api.foojay.io/disco/v3.0/ids/fa1e318c287360478e3c83a9a3ef1007/redirect
+toolchainUrl.LINUX.AARCH64=https\://api.foojay.io/disco/v3.0/ids/cf726b4a1c84b50457225f9bba6d7650/redirect
+toolchainUrl.LINUX.X86_64=https\://api.foojay.io/disco/v3.0/ids/fa1e318c287360478e3c83a9a3ef1007/redirect
+toolchainUrl.MAC_OS.AARCH64=https\://api.foojay.io/disco/v3.0/ids/c2dd35c9d0aaf0ba6ad0791320f99dfc/redirect
+toolchainUrl.MAC_OS.X86_64=https\://api.foojay.io/disco/v3.0/ids/e5810bd7fd1f8a586644409d395a7e55/redirect
+toolchainUrl.UNIX.AARCH64=https\://api.foojay.io/disco/v3.0/ids/cf726b4a1c84b50457225f9bba6d7650/redirect
+toolchainUrl.UNIX.X86_64=https\://api.foojay.io/disco/v3.0/ids/fa1e318c287360478e3c83a9a3ef1007/redirect
+toolchainUrl.WINDOWS.AARCH64=https\://api.foojay.io/disco/v3.0/ids/7b3c4877c0749019e6805bb61e421497/redirect
+toolchainUrl.WINDOWS.X86_64=https\://api.foojay.io/disco/v3.0/ids/d76df094a9cbbabd3b08251f9e61444a/redirect
+toolchainVersion=25
+
+==> gradle/libs.versions.toml <==
+[versions]
+agp = "9.5.3"
+kotlin = "2.4.20"
+composeBom = "2026.09.00"
+activity = "1.13.0"
+core = "1.19.1"
+
+[libraries]
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activity" }
+androidx-core = { group = "androidx.core", name = "core", version.ref = "core" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+
+==> gradle/wrapper/gradle-wrapper.properties <==
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.8.0-bin.zip
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+
+==> settings.gradle.kts <==
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "ScribblePad"
+include(":app")
+
