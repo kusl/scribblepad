@@ -8,3 +8,76 @@ bbdd558e5333aebe2ade6a143ef64ee7779e91b152b2f5f71b9fa734a02bcfac
 57990656b6f5da111f60b2f53161d22506fced856c4a210b5d36a2f647b2efba
 85f2b42901102d3591a606fc17d4ed47ba3ad112a4acd8e75be46ce7d819e660
 1f4cbf50c704d6d7ae69e22b56d893ee25a57d5460f014e7b8095a4313062bf4
+kushal@fedora:~/src/kotlin/scribblepad$ git init --object-format=sha256
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint:   git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint:   git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/kushal/src/kotlin/scribblepad/.git/
+kushal@fedora:~/src/kotlin/scribblepad$ cd ~/src/kotlin/scribblepad/; time bash export.sh
+Wrote /home/kushal/src/kotlin/scribblepad/docs/llm/dump.txt: 23359 bytes, ~5839 tokens
+  git-tracked files in tree: 15
+  exported text files: 14, content files (tree only): 0, path only: 0
+  largest exported:
+        6007  app/src/main/java/com/example/scribblepad/Pad.kt
+        5238  README.md
+        4805  export.sh
+        1138  gradle/gradle-daemon-jvm.properties
+         968  app/build.gradle.kts
+         913  app/src/main/java/com/example/scribblepad/MainActivity.kt
+         683  gradle/libs.versions.toml
+         631  app/src/main/AndroidManifest.xml
+         447  app/src/main/res/drawable/ic_launcher_foreground.xml
+         332  app/src/main/res/mipmap-anydpi/ic_launcher.xml
+
+real    0m0.088s
+user    0m0.043s
+sys     0m0.051s
+kushal@fedora:~/src/kotlin/scribblepad$ cd ~/src/kotlin/scribblepad/; time bash export.sh
+Wrote /home/kushal/src/kotlin/scribblepad/docs/llm/dump.txt: 23419 bytes, ~5854 tokens
+  git-tracked files in tree: 17
+  exported text files: 14, content files (tree only): 0, path only: 0
+  largest exported:
+        6007  app/src/main/java/com/example/scribblepad/Pad.kt
+        5238  README.md
+        4805  export.sh
+        1138  gradle/gradle-daemon-jvm.properties
+         968  app/build.gradle.kts
+         913  app/src/main/java/com/example/scribblepad/MainActivity.kt
+         683  gradle/libs.versions.toml
+         631  app/src/main/AndroidManifest.xml
+         447  app/src/main/res/drawable/ic_launcher_foreground.xml
+         332  app/src/main/res/mipmap-anydpi/ic_launcher.xml
+
+real    0m0.088s
+user    0m0.035s
+sys     0m0.061s
+kushal@fedora:~/src/kotlin/scribblepad$ cd ~/src/kotlin/scribblepad/; time bash export.sh
+Wrote /home/kushal/src/kotlin/scribblepad/docs/llm/dump.txt: 23419 bytes, ~5854 tokens
+  git-tracked files in tree: 17
+  exported text files: 14, content files (tree only): 0, path only: 0
+  largest exported:
+        6007  app/src/main/java/com/example/scribblepad/Pad.kt
+        5238  README.md
+        4805  export.sh
+        1138  gradle/gradle-daemon-jvm.properties
+         968  app/build.gradle.kts
+         913  app/src/main/java/com/example/scribblepad/MainActivity.kt
+         683  gradle/libs.versions.toml
+         631  app/src/main/AndroidManifest.xml
+         447  app/src/main/res/drawable/ic_launcher_foreground.xml
+         332  app/src/main/res/mipmap-anydpi/ic_launcher.xml
+
+real    0m0.085s
+user    0m0.039s
+sys     0m0.056s
+kushal@fedora:~/src/kotlin/scribblepad$ 
