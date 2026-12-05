@@ -119,4 +119,23 @@ Wrote /home/kushal/src/kotlin/scribblepad/docs/llm/dump.txt: 93246 bytes, ~23311
 real	0m0.178s
 user	0m0.069s
 sys	0m0.114s
+kushal@fedora:~/src/kotlin/scribblepad$ cd ~/src/kotlin/scribblepad/; time bash export.sh
+Wrote /home/kushal/src/kotlin/scribblepad/docs/llm/dump.txt: 93246 bytes, ~23311 tokens
+  git-tracked files in tree: 40
+  exported text files: 32, content files (tree only): 0, path only: 1
+  largest exported:
+       10534  README.md
+       10213  app/src/main/java/com/github/kusl/scribblepad/Pad.kt
+       10028  app/src/test/java/com/github/kusl/scribblepad/PngMetadataTest.kt
+        8733  gradlew
+        6577  app/src/main/java/com/github/kusl/scribblepad/Exif.kt
+        4799  export.sh
+        3535  app/src/main/java/com/github/kusl/scribblepad/Locator.kt
+        3224  app/src/test/java/com/github/kusl/scribblepad/PadTest.kt
+        3059  .github/workflows/release.yml
+        2993  app/src/main/java/com/github/kusl/scribblepad/Xmp.kt
+
+real	0m0.187s
+user	0m0.067s
+sys	0m0.117s
 kushal@fedora:~/src/kotlin/scribblepad$ 
