@@ -1,0 +1,36 @@
+From ad1a0413ba8947c24d11c8aa22d44136976bdd9c5c3067003136c6a4980b64fd Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 18:13:44 -0500
+Subject: [PATCH] Read the signing certificate digest from any apksigner signer
+ line
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013GoRzFGPF4xnRuyVAahPMw
+---
+ .github/workflows/release.yml | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index f12dc4b..21b80db 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -63,8 +63,14 @@ jobs:
+           cp app/build/outputs/apk/release/app-release.apk "$apk"
+           sha256sum "$apk" > "$apk.sha256"
+           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
+-          cert="$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+-          if [ -z "$cert" ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
++          # The signer label varies with apksigner version and signature scheme, so match any "certificate SHA-256 digest" line.
++          certs="$("$apksigner" verify --verbose --print-certs "$apk" 2>/dev/null)"
++          cert="$(printf '%s\n' "$certs" | sed -n 's/.*certificate SHA-256 digest: *//p' | head -n 1 | tr -d '[:space:]')"
++          if [ -z "$cert" ]; then
++            printf '%s\n' "$certs"
++            echo "::error::Could not read the signing certificate"
++            exit 1
++          fi
+           {
+             echo "apk=$apk"
+             echo "cert=$cert"
+-- 
+2.43.0
+
