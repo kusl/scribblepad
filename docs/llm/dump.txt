@@ -1,4 +1,4 @@
-# scribblepad export 2026-12-05T23:11:42Z
+# scribblepad export 2026-12-05T23:16:08Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -49,11 +49,6 @@ docs/
   architecture.md
   llm/
     claude/
-      artifacts/
-        0001-Compile-against-Android-37.1-for-Compose-1.13.patch
-        0001-Import-the-assert-extension-in-PadTest.patch
-        scribblepad-refactor.patch
-        scribblepad.zip
       prompts/
         1.md
     dump.txt
@@ -196,8 +191,14 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           sha256sum "$apk" > "$apk.sha256"
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
-          cert="$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          if [ -z "$cert" ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
+          # The signer label varies with apksigner version and signature scheme, so match any "certificate SHA-256 digest" line.
+          certs="$("$apksigner" verify --verbose --print-certs "$apk" 2>/dev/null)"
+          cert="$(printf '%s\n' "$certs" | sed -n 's/.*certificate SHA-256 digest: *//p' | head -n 1 | tr -d '[:space:]')"
+          if [ -z "$cert" ]; then
+            printf '%s\n' "$certs"
+            echo "::error::Could not read the signing certificate"
+            exit 1
+          fi
           {
             echo "apk=$apk"
             echo "cert=$cert"
