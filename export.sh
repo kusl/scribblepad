@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly PROJECT="terlingua-android"
+readonly PROJECT="scribblepad"
 readonly CONTENT_PREFIX="content/"
 readonly SKIP_GLOBS=("docs/*")
 FULL=0

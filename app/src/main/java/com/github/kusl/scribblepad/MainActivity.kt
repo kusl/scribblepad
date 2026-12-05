@@ -1,20 +1,13 @@
-package com.example.scribblepad
+package com.github.kusl.scribblepad
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.ui.geometry.Offset
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.ViewModel
-
-class PadViewModel : ViewModel() {
-    val strokes = mutableStateListOf<List<Offset>>()
-}
 
 class MainActivity : ComponentActivity() {
-    private val pad: PadViewModel by viewModels()
+    private val pad: PadViewModel by viewModels { PadViewModel.Factory }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,6 +16,12 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
         }
-        setContent { Pad(pad.strokes) }
+        setContent { PadScreen(pad) }
+    }
+
+    // onStop runs before the app can be swiped away or killed in the background.
+    override fun onStop() {
+        super.onStop()
+        pad.persist()
     }
 }
