@@ -53,7 +53,7 @@ Signing certificate SHA-256: see the notes of the first release, then record it 
 
 You need the latest stable [Android Studio](https://developer.android.com/studio). It must support Android Gradle Plugin 9.5.
 
-1. Open this folder in Android Studio and let the Gradle sync finish. Android Studio fetches Gradle 9.9.3 and the Android 17 SDK platform if they're missing; accept the SDK license if it asks.
+1. Open this folder in Android Studio and let the Gradle sync finish. Android Studio fetches Gradle 9.9.3 and the Android 17.1 (API 37.1) SDK platform if they're missing; accept the SDK license if it asks.
 2. On the phone, enable Developer options (Settings > About phone, tap Build number seven times), turn on USB debugging or Wireless debugging, and connect the phone.
 3. Open View > Tool Windows > Build Variants and set the app module to `release`. The release build is optimized by R8, so ink feels noticeably smoother than in the debug build.
 4. Press Run.
@@ -104,7 +104,7 @@ Everything that changes with new releases lives in four files:
 
 - `gradle/libs.versions.toml`: Android Gradle Plugin, Kotlin, the Compose BOM, Activity, Core, Lifecycle, JUnit and Robolectric.
 - `gradle/wrapper/gradle-wrapper.properties`: the Gradle version.
-- `app/build.gradle.kts`: `compileSdk` and `targetSdk`.
+- `app/build.gradle.kts`: `compileSdk` (including its `minorApiLevel`) and `targetSdk`.
 - `.github/workflows/*.yml`: the action versions.
 
 To update by hand in Android Studio:
@@ -112,6 +112,7 @@ To update by hand in Android Studio:
 1. Run Tools > AGP Upgrade Assistant. It moves the Android Gradle Plugin to the newest version and raises Gradle when the new plugin needs it.
 2. Update the remaining entries in `gradle/libs.versions.toml`. Android Studio highlights outdated versions there. The Compose compiler plugin always uses the `kotlin` version, so the two can't drift apart.
 3. When a new Android version comes out, run Tools > Android SDK Upgrade Assistant, raise `compileSdk` and `targetSdk` to the new API level, and review that release's behavior changes for apps targeting it. They're listed at [developer.android.com/about/versions](https://developer.android.com/about/versions).
+   If a library update fails `checkDebugAarMetadata` asking for a newer minor SDK (for example 37.2), raise `minorApiLevel` in `compileSdk`; `targetSdk` doesn't change.
 4. Run `./gradlew testDebugUnitTest`, build the release variant, draw something, save it, and check the PNG and its metadata.
 
 The build already follows what AGP 10 will require: built-in Kotlin, the new DSL with no opt-out flags, `androidComponents {}` instead of the legacy variant API, no kapt, and lazy providers that work with the configuration cache, which is on.

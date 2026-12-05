@@ -11,7 +11,10 @@ val releaseKeystore = providers.environmentVariable("KEYSTORE_FILE").orNull
 android {
     namespace = "com.github.kusl.scribblepad"
     compileSdk {
-        version = release(37)
+        // Compose 1.13 needs the 37.1 minor SDK at compile time; targetSdk stays 37.
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {

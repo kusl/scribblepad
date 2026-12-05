@@ -98,4 +98,6 @@ Wrote /home/kushal/src/kotlin/scribblepad/docs/llm/dump.txt: 92763 bytes, ~23190
 real	0m0.187s
 user	0m0.079s
 sys	0m0.111s
+kushal@fedora:~/src/kotlin/scribblepad$ git apply --check ~/Downloads/0001-Compile-against-Android-37.1-for-Compose-1.13.patch
+kushal@fedora:~/src/kotlin/scribblepad$ git apply ~/Downloads/0001-Compile-against-Android-37.1-for-Compose-1.13.patch
 kushal@fedora:~/src/kotlin/scribblepad$ 
