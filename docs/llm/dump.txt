@@ -1,7 +1,13 @@
-# terlingua-android export 2026-12-05T22:25:59Z
+# scribblepad export 2026-12-05T22:38:14Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
+.gitattributes
+.github/
+  dependabot.yml
+  workflows/
+    pr-check.yml
+    release.yml
 .gitignore
 README.md
 app/
@@ -11,15 +17,34 @@ app/
       AndroidManifest.xml
       java/
         com/
-          example/
-            scribblepad/
-              MainActivity.kt
-              Pad.kt
+          github/
+            kusl/
+              scribblepad/
+                Exif.kt
+                Locator.kt
+                MainActivity.kt
+                Pad.kt
+                PadViewModel.kt
+                PageStore.kt
+                PngExporter.kt
+                PngMetadata.kt
+                ScribbleMetadata.kt
+                ScribblePadApp.kt
+                Xmp.kt
       res/
         drawable/
           ic_launcher_foreground.xml
         mipmap-anydpi/
           ic_launcher.xml
+    test/
+      java/
+        com/
+          github/
+            kusl/
+              scribblepad/
+                PadTest.kt
+                PageStoreTest.kt
+                PngMetadataTest.kt
 docs/
   architecture.md
   llm/
@@ -34,10 +59,164 @@ gradle/
   gradle-daemon-jvm.properties
   libs.versions.toml
   wrapper/
+    gradle-wrapper.jar
     gradle-wrapper.properties
+gradlew
+gradlew.bat
 settings.gradle.kts
 
+## Path only
+gradle/wrapper/gradle-wrapper.jar
+
 ## Files
+
+==> .gitattributes <==
+* text=auto
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+
+==> .github/dependabot.yml <==
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      gradle:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+==> .github/workflows/pr-check.yml <==
+name: PR check
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      # No signing secrets on pull requests: the release build falls back to the debug key.
+      - name: Test and build
+        run: ./gradlew testDebugUnitTest assembleRelease
+
+==> .github/workflows/release.yml <==
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Set version
+        id: version
+        run: |
+          echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "name=$(date -u +%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Decode keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The KEYSTORE_BASE64 secret is missing. Releases must be signed with the same key every time."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/release.keystore"
+
+      - name: Test and build
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew testDebugUnitTest assembleRelease
+
+      - name: Prepare release files
+        id: files
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          apk="scribblepad-$VERSION_NAME.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          sha256sum "$apk" > "$apk.sha256"
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
+          cert="$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          if [ -z "$cert" ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
+          {
+            echo "apk=$apk"
+            echo "cert=$cert"
+            echo "cert_colons=$(echo "$cert" | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          name: Scribble Pad ${{ steps.version.outputs.name }}
+          prerelease: false
+          make_latest: true
+          files: |
+            ${{ steps.files.outputs.apk }}
+            ${{ steps.files.outputs.apk }}.sha256
+          body: |
+            Built from ${{ github.sha }}.
+
+            Signing certificate SHA-256:
+            `${{ steps.files.outputs.cert_colons }}`
+            (`${{ steps.files.outputs.cert }}`)
+
+            Check the download with `sha256sum -c ${{ steps.files.outputs.apk }}.sha256`.
 
 ==> .gitignore <==
 *.apk
@@ -71,9 +250,9 @@ password.log
 ==> README.md <==
 # Scribble Pad
 
-A tiny black-on-white scribble pad for Android phones and tablets. Write with a stylus or a finger, tap **Save**, and the page is stored as a PNG named after the moment you saved it, for example `scribble-pad-2026-10-01-14-30-05.png`.
+A tiny black-on-white scribble pad for Android phones and tablets. Write with a stylus or a finger, tap **Save**, and the page is stored as a PNG named after the moment you saved it, for example `scribble-pad-2026-10-01-14-30-05.png`. Each PNG carries the date, time, time zone and, if you allow it, the location where it was saved.
 
-It runs on Android 8.0 and newer and targets Android 17 (API 37), so it behaves like a current app on Android 16 phones such as the Moto G Stylus 2025.
+It runs on Android 8.0 and newer and targets Android 17 (API 37), so it behaves like a current app on Android 16 and 17 phones such as the Moto G Stylus 2025. It is fully offline: no internet permission, no Google Play Services, no analytics. Releases are published on GitHub for [Obtainium](https://github.com/ImranR98/Obtainium).
 
 ## Using it
 
@@ -81,58 +260,125 @@ It runs on Android 8.0 and newer and targets Android 17 (API 37), so it behaves 
 | --- | --- |
 | Undo | Removes the last stroke. |
 | Clear | Wipes the page. Clear can't be undone, so save first. |
-| Save | Saves the page to your folder. The first time, it asks you to pick the folder. |
+| Location | Turns location tagging on (✓ Location) or off. Turning it on asks for location permission if needed. |
 | Save to… | Picks a different folder, then saves there. On an empty page it only sets the folder. |
+| Save | Saves the page to your folder. The first time, it asks you to pick the folder. |
+
+The first time you save a page with ink on it, Android asks whether Scribble Pad may use your location. Allow it to tag saves with where they were made, or deny it to leave location out. Either way you can change your mind later with the Location button. If Android won't show the question again, allow location for Scribble Pad in the system settings.
 
 Saving leaves the page on screen, so you can keep writing or tap Clear to start the next note. The PNG is exactly the paper area you see, black ink on white, at the screen's resolution. A blank page is never saved.
 
+The page is kept when you leave the app, swipe it away from Recents, or Android closes it in the background. It's still there the next time you open Scribble Pad, until you tap Clear.
+
 The folder picker is Android's own, so the app needs no storage permission, and any folder the picker offers works, including SD cards and cloud apps that support folders. Android doesn't let apps use the top level of a storage device or the Download folder itself, so create a folder in the picker (for example `Documents/Notes`) and choose that. The app remembers the folder until you pick another one.
 
-If a save fails, for example because the folder was deleted, a message says so and the page stays as it was. Use Save to… to choose a folder again.
+If a save fails, for example because the folder was deleted, a message says so, no partial file is left behind, and the page stays as it was. Use Save to… to choose a folder again.
 
-## Install on your phone
+## What's in a saved PNG
 
-You need the latest stable [Android Studio](https://developer.android.com/studio). It must support Android Gradle Plugin 9.4.
+Everything is written in the places image tools look for it, so file managers, photo apps, `exiftool`, digiKam and Adobe apps all find the same values.
 
-1. Open this folder in Android Studio and let the Gradle sync finish. Android Studio fetches Gradle 9.8.0 and the Android 17 SDK platform if they're missing; accept the SDK license if it asks.
+| Where | What |
+| --- | --- |
+| `eXIf` chunk (EXIF) | `DateTime`, `DateTimeOriginal` and `DateTimeDigitized` in local time, `OffsetTime*` with the time zone offset, `Software`, and with location: GPS latitude, longitude, altitude, horizontal accuracy, map datum, and the UTC date and time of the fix. |
+| `iTXt` chunk (XMP) | `xmp:CreateDate`, `xmp:ModifyDate`, `photoshop:DateCreated`, `exif:DateTimeOriginal` with the offset, `xmp:CreatorTool`, and the same GPS values. |
+| `tIME` chunk | The save time in UTC, PNG's own modification time. |
+| `tEXt` chunks | `Creation Time` (for example `Thu, 1 Oct 2026 14:30:05 -0400`) and `Software`. |
+
+The location is the freshest one Android can give within a few seconds: a fix from the last two minutes, a new one, or one up to 30 minutes old as a last resort. If there's none, the page is saved without location and the message says so. Scribble Pad asks only Android's own location service. On some phones that service uses Wi-Fi or mobile networks to work out where you are, but the app itself never goes online.
+
+To see the metadata on a computer, run `exiftool -a -G1 scribble-pad-….png`.
+
+## Install with Obtainium
+
+1. Install Obtainium, tap **Add app**, and enter `https://github.com/kusl/scribblepad`.
+2. Obtainium picks the `.apk` from the latest GitHub release. Install it.
+3. Obtainium checks for new releases and offers updates. Every push to `master` publishes one.
+
+Every release is signed with the same key, and Android refuses an update signed with any other key, so you only need to check the first install. Each release's notes list the SHA-256 fingerprint of the signing certificate. Compare it with what [AppVerifier](https://github.com/soupslurpr/AppVerifier) shows for the installed app, or run `apksigner verify --print-certs scribblepad-….apk` on a computer. Each release also has a `.sha256` file for checking the download with `sha256sum -c`.
+
+Signing certificate SHA-256: see the notes of the first release, then record it here.
+
+## Build from source
+
+You need the latest stable [Android Studio](https://developer.android.com/studio). It must support Android Gradle Plugin 9.5.
+
+1. Open this folder in Android Studio and let the Gradle sync finish. Android Studio fetches Gradle 9.9.3 and the Android 17 SDK platform if they're missing; accept the SDK license if it asks.
 2. On the phone, enable Developer options (Settings > About phone, tap Build number seven times), turn on USB debugging or Wireless debugging, and connect the phone.
 3. Open View > Tool Windows > Build Variants and set the app module to `release`. The release build is optimized by R8, so ink feels noticeably smoother than in the debug build.
 4. Press Run.
 
-The release build is signed with Android Studio's debug key, so it installs without extra setup. That's fine for your own devices. Publishing the app would need your own signing key and an application ID that doesn't start with `com.example`, which Google Play rejects.
+A local release build is signed with Android Studio's debug key, so it installs without extra setup. Android won't update a debug-signed install with a GitHub release (or the other way round) because the keys differ; uninstall first when switching, after saving your page.
 
 ### Command line
 
-The Gradle wrapper scripts aren't included because Android Studio doesn't need them. To build from a terminal, install Gradle 9.6 or newer, open the project in Android Studio once so `local.properties` points at your SDK, and run `gradle wrapper --gradle-version 9.8.0` in this folder. After that, `./gradlew installRelease` builds and installs onto the connected phone.
+The Gradle wrapper is included. With JDK 17 or newer installed (the Gradle daemon runs on JDK 25, which Gradle downloads if it finds none):
+
+```bash
+./gradlew testDebugUnitTest   # unit and Compose UI tests, on the JVM
+./gradlew installRelease      # build and install onto the connected phone
+```
+
+To sign a local build with the release key, set the same variables CI uses:
+
+```bash
+export KEYSTORE_FILE=/path/to/release.keystore KEYSTORE_PASSWORD=… KEY_ALIAS=… KEY_PASSWORD=…
+./gradlew assembleRelease
+```
+
+## Releases
+
+Two GitHub Actions workflows live in `.github/workflows/`:
+
+- `release.yml` runs on every push to `master` and on demand. It runs the tests, builds one universal APK with R8 and resource shrinking, signs it with the release key, and publishes a full GitHub release with the APK, its `.sha256` file, and the certificate fingerprint in the notes. The version code is the workflow's run number, so it only goes up, and the version name is the UTC date plus the run number, for example `2026.12.05.14`. The release is tagged `v2026.12.05.14`.
+- `pr-check.yml` runs the tests and a release build on pull requests to `master`, without signing secrets or publishing.
+
+Signing uses four repository secrets:
+
+| Secret | Contents |
+| --- | --- |
+| `KEYSTORE_BASE64` | The keystore file, base64-encoded: `base64 -w0 release.keystore` |
+| `KEYSTORE_PASSWORD` | The keystore's password |
+| `KEY_ALIAS` | The key's alias in the keystore |
+| `KEY_PASSWORD` | The key's password |
+
+The release workflow stops if `KEYSTORE_BASE64` is missing instead of publishing an APK signed with some other key. Keep a backup of the keystore and its passwords: without them, no future release can update installed copies.
+
+This repository uses SHA-256 object IDs. `actions/checkout` handles SHA-256 repositories from v6.0.3 on, and the workflows use v7.
 
 ## Keeping it up to date
 
-Everything that changes with new releases lives in three files:
+Dependabot (`.github/dependabot.yml`) checks the Gradle dependencies, the Gradle wrapper, and the GitHub Actions every week and opens grouped pull requests, which `pr-check.yml` tests.
 
-- `gradle/libs.versions.toml`: Android Gradle Plugin, Kotlin, the Compose BOM, Activity, and Core.
+Everything that changes with new releases lives in four files:
+
+- `gradle/libs.versions.toml`: Android Gradle Plugin, Kotlin, the Compose BOM, Activity, Core, Lifecycle, JUnit and Robolectric.
 - `gradle/wrapper/gradle-wrapper.properties`: the Gradle version.
 - `app/build.gradle.kts`: `compileSdk` and `targetSdk`.
+- `.github/workflows/*.yml`: the action versions.
 
-A routine that works well in Android Studio:
+To update by hand in Android Studio:
 
 1. Run Tools > AGP Upgrade Assistant. It moves the Android Gradle Plugin to the newest version and raises Gradle when the new plugin needs it.
 2. Update the remaining entries in `gradle/libs.versions.toml`. Android Studio highlights outdated versions there. The Compose compiler plugin always uses the `kotlin` version, so the two can't drift apart.
-3. When a new Android version comes out, run Tools > Android SDK Upgrade Assistant, raise `compileSdk` and `targetSdk` to the new API level, and review that release's behavior changes for apps targeting it. The assistant walks through them, and they're also listed at [developer.android.com/about/versions](https://developer.android.com/about/versions).
-4. Build the release variant, draw something, save it, and check the PNG.
+3. When a new Android version comes out, run Tools > Android SDK Upgrade Assistant, raise `compileSdk` and `targetSdk` to the new API level, and review that release's behavior changes for apps targeting it. They're listed at [developer.android.com/about/versions](https://developer.android.com/about/versions).
+4. Run `./gradlew testDebugUnitTest`, build the release variant, draw something, save it, and check the PNG and its metadata.
 
-There's one module, three libraries, no tests, and no annotation processing, so most upgrades are just version bumps. If the project lives on GitHub, Dependabot or Renovate can watch `gradle/libs.versions.toml` and open pull requests when new versions appear.
+The build already follows what AGP 10 will require: built-in Kotlin, the new DSL with no opt-out flags, `androidComponents {}` instead of the legacy variant API, no kapt, and lazy providers that work with the configuration cache, which is on.
 
 ## Customizing
 
-- File name prefix, ink width (`3.dp`), and button labels: `app/src/main/java/com/example/scribblepad/Pad.kt`.
+- File name prefix: `fileName` in `app/src/main/java/com/github/kusl/scribblepad/ScribbleMetadata.kt`.
+- Ink width (`3.dp`) and button labels: `app/src/main/java/com/github/kusl/scribblepad/Pad.kt`.
+- Which metadata is written: `PngMetadata.kt`, `Exif.kt` and `Xmp.kt` in the same folder.
 - App name: `app/src/main/AndroidManifest.xml`.
-- Application ID and version: `app/build.gradle.kts`.
+- Application ID: `app/build.gradle.kts`. Changing it makes a separate app that can't update this one.
 
 ## Limitations
 
 - There's no palm rejection. Only the first finger or pen to touch the paper draws, so a palm that lands first makes a mark. Undo removes it.
 - With gesture navigation, a stroke that starts right at the left or right edge of the screen is taken as Back.
-- The page lives in memory. It survives rotation, folding, resizing, and switching apps, but if Android closes the app in the background, unsaved strokes are gone.
+- The page is written to the app's private storage when you leave the app. If the app crashes, strokes since you last left it are lost.
 - Strokes keep their screen position, so after rotating, ink outside the new paper area is hidden, and left out of saves, until you rotate back.
 - One page at a time. Saved PNGs can't be reopened for editing.
 
@@ -144,14 +390,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// CI passes these; local builds fall back to version 1 "dev" and the debug key.
+val ciVersionCode = providers.environmentVariable("VERSION_CODE").map(String::toInt)
+val ciVersionName = providers.environmentVariable("VERSION_NAME")
+val releaseKeystore = providers.environmentVariable("KEYSTORE_FILE").orNull
+
 android {
-    namespace = "com.example.scribblepad"
+    namespace = "com.github.kusl.scribblepad"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.scribblepad"
+        applicationId = "com.github.kusl.scribblepad"
         minSdk {
             version = release(26)
         }
@@ -159,19 +410,52 @@ android {
             version = release(37)
         }
         versionCode = 1
-        versionName = "1.0"
+        versionName = "dev"
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("KEY_PASSWORD").get()
+            }
+        }
     }
 
     buildTypes {
         getByName("release") {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
     buildFeatures {
         compose = true
+    }
+
+    // The dependency metadata block is encrypted for Google Play; nothing else can read it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            output.versionCode.set(ciVersionCode.orElse(1))
+            output.versionName.set(ciVersionName.orElse("dev"))
+        }
     }
 }
 
@@ -180,13 +464,30 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core)
+    implementation(libs.androidx.lifecycle.viewmodel)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
 ==> app/src/main/AndroidManifest.xml <==
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Optional: tags saved PNGs with where they were written. No network permission is requested. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
+
     <application
+        android:name=".ScribblePadApp"
         android:icon="@mipmap/ic_launcher"
         android:label="Scribble Pad"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -202,24 +503,254 @@ dependencies {
 
 </manifest>
 
-==> app/src/main/java/com/example/scribblepad/MainActivity.kt <==
-package com.example.scribblepad
+==> app/src/main/java/com/github/kusl/scribblepad/Exif.kt <==
+package com.github.kusl.scribblepad
+
+import java.nio.ByteBuffer
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
+/** Big-endian TIFF/EXIF block for a PNG `eXIf` chunk: IFD0, the Exif IFD and, with a fix, the GPS IFD. */
+internal object Exif {
+    private const val BYTE = 1
+    private const val ASCII = 2
+    private const val LONG = 4
+    private const val RATIONAL = 5
+    private const val UNDEFINED = 7
+
+    const val TAG_SOFTWARE = 0x0131
+    const val TAG_DATE_TIME = 0x0132
+    const val TAG_EXIF_IFD = 0x8769
+    const val TAG_GPS_IFD = 0x8825
+    const val TAG_EXIF_VERSION = 0x9000
+    const val TAG_DATE_TIME_ORIGINAL = 0x9003
+    const val TAG_DATE_TIME_DIGITIZED = 0x9004
+    const val TAG_OFFSET_TIME = 0x9010
+    const val TAG_OFFSET_TIME_ORIGINAL = 0x9011
+    const val TAG_OFFSET_TIME_DIGITIZED = 0x9012
+    const val TAG_GPS_VERSION = 0x0000
+    const val TAG_GPS_LATITUDE_REF = 0x0001
+    const val TAG_GPS_LATITUDE = 0x0002
+    const val TAG_GPS_LONGITUDE_REF = 0x0003
+    const val TAG_GPS_LONGITUDE = 0x0004
+    const val TAG_GPS_ALTITUDE_REF = 0x0005
+    const val TAG_GPS_ALTITUDE = 0x0006
+    const val TAG_GPS_TIME_STAMP = 0x0007
+    const val TAG_GPS_MAP_DATUM = 0x0012
+    const val TAG_GPS_DATE_STAMP = 0x001D
+    const val TAG_GPS_H_POSITIONING_ERROR = 0x001F
+
+    private val dateTime = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT)
+    private val offset = DateTimeFormatter.ofPattern("xxx", Locale.ROOT)
+    private val gpsDate = DateTimeFormatter.ofPattern("yyyy:MM:dd", Locale.ROOT)
+
+    private class Entry(val tag: Int, val type: Int, val count: Int, val value: ByteArray)
+
+    fun encode(meta: ScribbleMetadata): ByteArray {
+        val local = dateTime.format(meta.created)
+        val zone = offset.format(meta.created)
+        val exif = listOf(
+            Entry(TAG_EXIF_VERSION, UNDEFINED, 4, "0232".toByteArray(Charsets.US_ASCII)),
+            ascii(TAG_DATE_TIME_ORIGINAL, local),
+            ascii(TAG_DATE_TIME_DIGITIZED, local),
+            ascii(TAG_OFFSET_TIME, zone),
+            ascii(TAG_OFFSET_TIME_ORIGINAL, zone),
+            ascii(TAG_OFFSET_TIME_DIGITIZED, zone),
+        )
+        val gps = meta.location?.let(::gps)
+
+        // Pointer entries are 4-byte LONGs stored inline, so IFD sizes don't depend on their values.
+        val ifd0Size = size(listOf(ascii(TAG_SOFTWARE, meta.software), ascii(TAG_DATE_TIME, local))) +
+            12 * (if (gps == null) 1 else 2)
+        val exifOffset = 8 + ifd0Size
+        val gpsOffset = exifOffset + size(exif)
+        val ifd0 = buildList {
+            add(ascii(TAG_SOFTWARE, meta.software))
+            add(ascii(TAG_DATE_TIME, local))
+            add(long(TAG_EXIF_IFD, exifOffset))
+            if (gps != null) add(long(TAG_GPS_IFD, gpsOffset))
+        }
+
+        val out = ByteBuffer.allocate(gpsOffset + (gps?.let(::size) ?: 0))
+        out.put(0x4D).put(0x4D).putShort(42).putInt(8)
+        out.writeIfd(ifd0)
+        out.writeIfd(exif)
+        gps?.let { out.writeIfd(it) }
+        check(!out.hasRemaining())
+        return out.array()
+    }
+
+    private fun gps(fix: GeoFix): List<Entry> {
+        val utc = fix.time.atOffset(ZoneOffset.UTC)
+        return buildList {
+            add(Entry(TAG_GPS_VERSION, BYTE, 4, byteArrayOf(2, 3, 0, 0)))
+            add(ascii(TAG_GPS_LATITUDE_REF, if (fix.latitude >= 0) "N" else "S"))
+            add(rational(TAG_GPS_LATITUDE, degreesMinutesSeconds(fix.latitude)))
+            add(ascii(TAG_GPS_LONGITUDE_REF, if (fix.longitude >= 0) "E" else "W"))
+            add(rational(TAG_GPS_LONGITUDE, degreesMinutesSeconds(fix.longitude)))
+            fix.altitude?.let {
+                add(Entry(TAG_GPS_ALTITUDE_REF, BYTE, 1, byteArrayOf(if (it < 0) 1 else 0)))
+                add(rational(TAG_GPS_ALTITUDE, listOf((abs(it) * 100).roundToLong() to 100L)))
+            }
+            add(
+                rational(
+                    TAG_GPS_TIME_STAMP,
+                    listOf(
+                        utc.hour.toLong() to 1L,
+                        utc.minute.toLong() to 1L,
+                        utc.second * 1000L + utc.nano / 1_000_000 to 1000L,
+                    ),
+                ),
+            )
+            add(ascii(TAG_GPS_MAP_DATUM, "WGS-84"))
+            add(ascii(TAG_GPS_DATE_STAMP, gpsDate.format(utc)))
+            fix.accuracy?.let { add(rational(TAG_GPS_H_POSITIONING_ERROR, listOf((it * 100).roundToLong() to 100L))) }
+        }
+    }
+
+    /** Degrees, minutes and seconds (to 1/10000 s) as rationals, rounded once so seconds never reach 60. */
+    fun degreesMinutesSeconds(value: Double): List<Pair<Long, Long>> {
+        val total = (abs(value) * 3_600 * 10_000).roundToLong()
+        return listOf(
+            total / 36_000_000 to 1L,
+            total % 36_000_000 / 600_000 to 1L,
+            total % 600_000 to 10_000L,
+        )
+    }
+
+    private fun ascii(tag: Int, value: String): Entry {
+        val bytes = value.toByteArray(Charsets.US_ASCII) + 0
+        return Entry(tag, ASCII, bytes.size, bytes)
+    }
+
+    private fun long(tag: Int, value: Int) = Entry(tag, LONG, 1, ByteBuffer.allocate(4).putInt(value).array())
+
+    private fun rational(tag: Int, values: List<Pair<Long, Long>>): Entry {
+        val buffer = ByteBuffer.allocate(8 * values.size)
+        values.forEach { (numerator, denominator) -> buffer.putInt(numerator.toInt()).putInt(denominator.toInt()) }
+        return Entry(tag, RATIONAL, values.size, buffer.array())
+    }
+
+    private fun size(entries: List<Entry>) =
+        2 + 12 * entries.size + 4 + entries.sumOf { if (it.value.size > 4) it.value.size + (it.value.size and 1) else 0 }
+
+    private fun ByteBuffer.writeIfd(entries: List<Entry>) {
+        val sorted = entries.sortedBy { it.tag }
+        var dataOffset = position() + 2 + 12 * sorted.size + 4
+        val outOfLine = mutableListOf<ByteArray>()
+        putShort(sorted.size.toShort())
+        for (entry in sorted) {
+            putShort(entry.tag.toShort()).putShort(entry.type.toShort()).putInt(entry.count)
+            if (entry.value.size <= 4) {
+                put(entry.value)
+                repeat(4 - entry.value.size) { put(0) }
+            } else {
+                putInt(dataOffset)
+                outOfLine += entry.value
+                dataOffset += entry.value.size + (entry.value.size and 1)
+            }
+        }
+        putInt(0)
+        outOfLine.forEach { value ->
+            put(value)
+            if (value.size and 1 == 1) put(0)
+        }
+    }
+}
+
+==> app/src/main/java/com/github/kusl/scribblepad/Locator.kt <==
+package com.github.kusl.scribblepad
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
+import android.os.CancellationSignal
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+
+val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+/** Gets a location from the platform's LocationManager. No Play Services, no network calls of its own. */
+class Locator(private val context: Context) {
+    private val locationManager = context.getSystemService(LocationManager::class.java)
+
+    fun hasPermission() = LOCATION_PERMISSIONS.any {
+        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /** A fix no older than two minutes, a fresh one within five seconds, or else one up to 30 minutes old. */
+    @SuppressLint("MissingPermission") // Checked by hasPermission(); a revoked grant throws, which runCatching absorbs.
+    suspend fun fix(): GeoFix? {
+        val manager = locationManager ?: return null
+        if (!hasPermission() || !LocationManagerCompat.isLocationEnabled(manager)) return null
+        val lastKnown = manager.getProviders(true)
+            .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
+            .maxByOrNull { it.elapsedRealtimeNanos }
+        if (lastKnown != null && lastKnown.ageMillis() <= FRESH_MS) return lastKnown.toFix()
+        val current = provider(manager)?.let { provider ->
+            withTimeoutOrNull(TIMEOUT_MS) { runCatching { current(manager, provider) }.getOrNull() }
+        }
+        return (current ?: lastKnown?.takeIf { it.ageMillis() <= STALE_MS })?.toFix()
+    }
+
+    private fun provider(manager: LocationManager): String? = buildList {
+        if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+        add(LocationManager.NETWORK_PROVIDER)
+        add(LocationManager.GPS_PROVIDER)
+    }.firstOrNull { LocationManagerCompat.hasProvider(manager, it) && manager.isProviderEnabled(it) }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun current(manager: LocationManager, provider: String): Location? =
+        suspendCancellableCoroutine { continuation ->
+            val signal = CancellationSignal()
+            continuation.invokeOnCancellation { signal.cancel() }
+            LocationManagerCompat.getCurrentLocation(manager, provider, signal, ContextCompat.getMainExecutor(context)) {
+                if (continuation.isActive) continuation.resume(it)
+            }
+        }
+
+    private fun Location.ageMillis() =
+        TimeUnit.NANOSECONDS.toMillis(SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos)
+
+    private fun Location.toFix() = GeoFix(
+        latitude = latitude,
+        longitude = longitude,
+        altitude = if (hasAltitude()) altitude else null,
+        accuracy = if (hasAccuracy()) accuracy.toDouble() else null,
+        time = Instant.ofEpochMilli(time),
+    )
+
+    private companion object {
+        const val FRESH_MS = 2 * 60 * 1000L
+        const val STALE_MS = 30 * 60 * 1000L
+        const val TIMEOUT_MS = 5_000L
+    }
+}
+
+==> app/src/main/java/com/github/kusl/scribblepad/MainActivity.kt <==
+package com.github.kusl.scribblepad
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.ui.geometry.Offset
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.ViewModel
-
-class PadViewModel : ViewModel() {
-    val strokes = mutableStateListOf<List<Offset>>()
-}
 
 class MainActivity : ComponentActivity() {
-    private val pad: PadViewModel by viewModels()
+    private val pad: PadViewModel by viewModels { PadViewModel.Factory }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -228,17 +759,21 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
         }
-        setContent { Pad(pad.strokes) }
+        setContent { PadScreen(pad) }
+    }
+
+    // onStop runs before the app can be swiped away or killed in the background.
+    override fun onStop() {
+        super.onStop()
+        pad.persist()
     }
 }
 
-==> app/src/main/java/com/example/scribblepad/Pad.kt <==
-package com.example.scribblepad
+==> app/src/main/java/com/github/kusl/scribblepad/Pad.kt <==
+package com.github.kusl.scribblepad
 
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -248,7 +783,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -258,8 +794,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -271,39 +814,73 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 
-private val timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm-ss")
+const val PAPER_TAG = "paper"
+const val LOCATION_TAG = "location"
 
+/** Wires the page to saving, the folder picker, and location. */
 @Composable
-fun Pad(strokes: SnapshotStateList<List<Offset>>) {
+fun PadScreen(pad: PadViewModel) {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
     val layer = rememberGraphicsLayer()
+    val locator = remember { Locator(context.applicationContext) }
+    val exporter = remember { PngExporter(resolver) }
+    val software = remember { "Scribble Pad ${context.versionName()}" }
+    val location by pad.location.collectAsStateWithLifecycle()
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    // Re-checked on every resume, in case the permission was changed in system settings.
+    val permitted = remember(lifecycle) { locator.hasPermission() }
+    val locationOn = location == true && permitted
+    var saving by remember { mutableStateOf(false) }
+    var pendingSave by rememberSaveable { mutableStateOf<Boolean?>(null) } // true: pick a folder first
 
-    suspend fun save(folder: Uri) {
-        if (strokes.isEmpty()) return
-        val name = "scribble-pad-${LocalDateTime.now().format(timestamp)}.png"
-        val message = runCatching {
-            val bitmap = layer.toImageBitmap().asAndroidBitmap()
-            withContext(Dispatchers.IO) {
-                val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
-                val file = DocumentsContract.createDocument(resolver, parent, "image/png", name)!!
-                resolver.openOutputStream(file)!!.use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+
+    LaunchedEffect(locationOn, lifecycle.isAtLeast(Lifecycle.State.RESUMED)) {
+        // Warms the system's location cache so a save rarely waits for a fix.
+        if (locationOn && lifecycle.isAtLeast(Lifecycle.State.RESUMED)) locator.fix()
+    }
+
+    fun save(folder: Uri) {
+        if (pad.strokes.isEmpty() || saving) return
+        saving = true
+        scope.launch {
+            val created = ZonedDateTime.now().truncatedTo(ChronoUnit.SECONDS)
+            val message = try {
+                val bitmap = layer.toImageBitmap().asAndroidBitmap()
+                val tagLocation = pad.location.value == true
+                val fix = if (tagLocation) locator.fix() else null
+                val name = exporter.save(bitmap, folder, ScribbleMetadata(created, software, fix))
+                if (tagLocation && fix == null) "Saved $name without location" else "Saved $name"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Couldn't save. Try Save to…"
+            } finally {
+                saving = false
             }
-            "Saved $name"
-        }.getOrDefault("Couldn't save. Try Save to…")
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            toast(message)
+        }
     }
 
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
@@ -312,25 +889,95 @@ fun Pad(strokes: SnapshotStateList<List<Offset>>) {
                 resolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             }
             resolver.takePersistableUriPermission(folder, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            scope.launch { save(folder) }
+            save(folder)
         }
     }
 
+    fun saveTo(pick: Boolean) {
+        val folder = if (pick) null else resolver.persistedUriPermissions.firstOrNull()?.uri
+        if (folder == null) pickFolder.launch(null) else save(folder)
+    }
+
+    val requestLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val granted = grants.values.any { it }
+        pad.setLocation(granted)
+        val pick = pendingSave
+        pendingSave = null
+        if (pick != null) {
+            saveTo(pick)
+        } else if (!granted) {
+            toast("Allow location for Scribble Pad in system settings to tag saves")
+        }
+    }
+
+    // The first save with ink on the page asks once whether to record location.
+    fun startSave(pick: Boolean) {
+        if (location == null && pad.strokes.isNotEmpty()) {
+            pendingSave = pick
+            requestLocation.launch(LOCATION_PERMISSIONS)
+        } else {
+            saveTo(pick)
+        }
+    }
+
+    Pad(
+        strokes = pad.strokes,
+        layer = layer,
+        locationOn = locationOn,
+        saving = saving,
+        onUndo = pad::undo,
+        onClear = pad::clear,
+        onToggleLocation = {
+            when {
+                locationOn -> pad.setLocation(false)
+                locator.hasPermission() -> pad.setLocation(true)
+                else -> requestLocation.launch(LOCATION_PERMISSIONS)
+            }
+        },
+        onSaveTo = { startSave(pick = true) },
+        onSave = { startSave(pick = false) },
+    )
+}
+
+/** Toolbar and paper. Stateless apart from the touch handling that appends to [strokes]. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Pad(
+    strokes: SnapshotStateList<List<Offset>>,
+    layer: GraphicsLayer,
+    locationOn: Boolean,
+    saving: Boolean,
+    onUndo: () -> Unit,
+    onClear: () -> Unit,
+    onToggleLocation: () -> Unit,
+    onSaveTo: () -> Unit,
+    onSave: () -> Unit,
+) {
     MaterialTheme(colorScheme = lightColorScheme(primary = Color.Black)) {
         Column(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { strokes.removeLastOrNull() }) { Text("Undo") }
-                TextButton(onClick = { strokes.clear() }) { Text("Clear") }
-                TextButton(onClick = { pickFolder.launch(null) }) { Text("Save to…") }
-                TextButton(onClick = {
-                    val folder = resolver.persistedUriPermissions.firstOrNull()?.uri
-                    if (folder == null) pickFolder.launch(null) else scope.launch { save(folder) }
-                }) { Text("Save") }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onUndo) { Text("Undo") }
+                TextButton(onClick = onClear) { Text("Clear") }
+                TextButton(
+                    onClick = onToggleLocation,
+                    modifier = Modifier.testTag(LOCATION_TAG).semantics {
+                        role = Role.Switch
+                        stateDescription = if (locationOn) "On" else "Off"
+                    },
+                ) {
+                    Text(
+                        if (locationOn) "✓ Location" else "Location",
+                        color = if (locationOn) Color.Black else Color.Gray,
+                    )
+                }
+                TextButton(onClick = onSaveTo, enabled = !saving) { Text("Save to…") }
+                TextButton(onClick = onSave, enabled = !saving) { Text(if (saving) "Saving…" else "Save") }
             }
             HorizontalDivider()
             Canvas(
                 Modifier
                     .fillMaxSize()
+                    .testTag(PAPER_TAG)
                     .clipToBounds()
                     .drawWithContent {
                         layer.record { this@drawWithContent.drawContent() }
@@ -363,6 +1010,376 @@ fun Pad(strokes: SnapshotStateList<List<Offset>>) {
     }
 }
 
+==> app/src/main/java/com/github/kusl/scribblepad/PadViewModel.kt <==
+package com.github.kusl.scribblepad
+
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.geometry.Offset
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+class PadViewModel(private val store: PageStore, private val settings: Settings) : ViewModel() {
+    /** The page. Snapshot state rather than a StateFlow, so adding a point redraws without recomposing. */
+    val strokes = mutableStateListOf<List<Offset>>()
+
+    val location: StateFlow<Boolean?> = settings.location
+
+    private var restored = false
+
+    init {
+        viewModelScope.launch {
+            // Strokes drawn while the file was loading stay on top of the restored page.
+            strokes.addAll(0, store.load())
+            restored = true
+        }
+    }
+
+    fun undo() {
+        strokes.removeLastOrNull()
+    }
+
+    fun clear() = strokes.clear()
+
+    fun setLocation(on: Boolean) = settings.setLocation(on)
+
+    /** Called from onStop; never overwrites the stored page before it has been read back. */
+    fun persist() {
+        if (restored) store.save(strokes.map { it.toList() })
+    }
+
+    companion object {
+        val Factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) as ScribblePadApp
+                PadViewModel(app.pageStore, app.settings)
+            }
+        }
+    }
+}
+
+==> app/src/main/java/com/github/kusl/scribblepad/PageStore.kt <==
+package com.github.kusl.scribblepad
+
+import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+
+/** Keeps the unsaved page in a private file so it survives the app being closed or killed. */
+class PageStore(private val file: File, private val scope: CoroutineScope) {
+    // One writer at a time, in the order saves were requested.
+    private val io = Dispatchers.IO.limitedParallelism(1)
+
+    suspend fun load(): List<List<Offset>> = withContext(io) {
+        if (!file.exists()) emptyList() else runCatching { StrokeCodec.decode(file.readBytes()) }.getOrDefault(emptyList())
+    }
+
+    fun save(strokes: List<List<Offset>>): Job = scope.launch(io) {
+        val temp = File(file.path + ".tmp")
+        runCatching {
+            FileOutputStream(temp).use {
+                it.write(StrokeCodec.encode(strokes))
+                it.fd.sync()
+            }
+            if (!temp.renameTo(file)) throw IOException("rename failed")
+        }.onFailure { temp.delete() }
+    }
+}
+
+/** Binary page format: magic, version, then each stroke as a point count followed by x, y floats. */
+object StrokeCodec {
+    private const val MAGIC = 0x53504144 // "SPAD"
+    private const val VERSION = 1
+
+    fun encode(page: List<List<Offset>>): ByteArray {
+        val strokes = page.filter { it.isNotEmpty() }
+        val bytes = ByteArrayOutputStream(16 + strokes.sumOf { 4 + 8 * it.size })
+        DataOutputStream(bytes).use { out ->
+            out.writeInt(MAGIC)
+            out.writeInt(VERSION)
+            out.writeInt(strokes.size)
+            strokes.forEach { stroke ->
+                out.writeInt(stroke.size)
+                stroke.forEach {
+                    out.writeFloat(it.x)
+                    out.writeFloat(it.y)
+                }
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    fun decode(bytes: ByteArray): List<List<Offset>> = DataInputStream(bytes.inputStream()).use { input ->
+        require(input.readInt() == MAGIC && input.readInt() == VERSION) { "Unknown page format" }
+        val strokeCount = input.readInt()
+        require(strokeCount >= 0)
+        List(strokeCount) {
+            val pointCount = input.readInt()
+            require(pointCount in 1..(bytes.size / 8)) { "Bad stroke" }
+            List(pointCount) { Offset(input.readFloat(), input.readFloat()) }
+        }.also { require(input.read() == -1) { "Trailing data" } }
+    }
+}
+
+==> app/src/main/java/com/github/kusl/scribblepad/PngExporter.kt <==
+package com.github.kusl.scribblepad
+
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.DocumentsContract
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+
+/** Writes a page as a PNG with metadata into a folder picked through the Storage Access Framework. */
+class PngExporter(private val resolver: ContentResolver) {
+    /** Returns the file name. Throws on any failure, after removing a half-written file. */
+    suspend fun save(bitmap: Bitmap, folder: Uri, meta: ScribbleMetadata): String = withContext(Dispatchers.IO) {
+        val name = fileName(meta.created)
+        val png = ByteArrayOutputStream().also { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }.toByteArray()
+        val bytes = PngMetadata.embed(png, meta)
+        val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
+        val file = checkNotNull(DocumentsContract.createDocument(resolver, parent, "image/png", name))
+        try {
+            checkNotNull(resolver.openOutputStream(file)).use { it.write(bytes) }
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, file) }
+            throw e
+        }
+        name
+    }
+}
+
+==> app/src/main/java/com/github/kusl/scribblepad/PngMetadata.kt <==
+package com.github.kusl.scribblepad
+
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.zip.CRC32
+
+/**
+ * Adds date, time and location to a PNG in the places readers look for them:
+ * `tIME` (modification time, UTC), `eXIf` (EXIF dates, offsets and GPS),
+ * an XMP packet in `iTXt`, and `tEXt` "Creation Time" and "Software".
+ */
+object PngMetadata {
+    private val signature = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+
+    // Signature, then IHDR: length, type, 13 data bytes, CRC.
+    private const val IHDR_END = 8 + 4 + 4 + 13 + 4
+
+    fun embed(png: ByteArray, meta: ScribbleMetadata): ByteArray {
+        require(
+            png.size > IHDR_END &&
+                png.copyOf(signature.size).contentEquals(signature) &&
+                String(png, 12, 4, Charsets.US_ASCII) == "IHDR",
+        ) { "Not a PNG" }
+
+        val out = ByteArrayOutputStream(png.size + 4096)
+        out.write(png, 0, IHDR_END)
+        // eXIf must come before IDAT; the others may go anywhere, so all sit right after IHDR.
+        out.chunk("tIME", time(meta))
+        out.chunk("eXIf", Exif.encode(meta))
+        out.chunk("iTXt", internationalText("XML:com.adobe.xmp", Xmp.encode(meta)))
+        out.chunk("tEXt", text("Creation Time", DateTimeFormatter.RFC_1123_DATE_TIME.format(meta.created)))
+        out.chunk("tEXt", text("Software", meta.software))
+        out.write(png, IHDR_END, png.size - IHDR_END)
+        return out.toByteArray()
+    }
+
+    private fun time(meta: ScribbleMetadata): ByteArray {
+        val utc = meta.created.withZoneSameInstant(ZoneOffset.UTC)
+        return ByteBuffer.allocate(7)
+            .putShort(utc.year.toShort())
+            .put(utc.monthValue.toByte())
+            .put(utc.dayOfMonth.toByte())
+            .put(utc.hour.toByte())
+            .put(utc.minute.toByte())
+            .put(utc.second.toByte())
+            .array()
+    }
+
+    private fun text(keyword: String, value: String): ByteArray =
+        keyword.toByteArray(Charsets.ISO_8859_1) + 0 + value.toByteArray(Charsets.ISO_8859_1)
+
+    // Keyword, NUL, uncompressed (0, 0), empty language tag and translated keyword, UTF-8 text.
+    private fun internationalText(keyword: String, value: String): ByteArray =
+        keyword.toByteArray(Charsets.ISO_8859_1) + byteArrayOf(0, 0, 0, 0, 0) + value.toByteArray(Charsets.UTF_8)
+
+    private fun ByteArrayOutputStream.chunk(type: String, data: ByteArray) {
+        val typeBytes = type.toByteArray(Charsets.US_ASCII)
+        val crc = CRC32().apply { update(typeBytes); update(data) }
+        write(ByteBuffer.allocate(4).putInt(data.size).array())
+        write(typeBytes)
+        write(data)
+        write(ByteBuffer.allocate(4).putInt(crc.value.toInt()).array())
+    }
+}
+
+==> app/src/main/java/com/github/kusl/scribblepad/ScribbleMetadata.kt <==
+package com.github.kusl.scribblepad
+
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** A location fix in WGS-84. [altitude] and [accuracy] are in meters. */
+data class GeoFix(
+    val latitude: Double,
+    val longitude: Double,
+    val altitude: Double?,
+    val accuracy: Double?,
+    val time: Instant,
+)
+
+/** What gets written into a saved PNG. [created] should already be truncated to whole seconds. */
+data class ScribbleMetadata(
+    val created: ZonedDateTime,
+    val software: String,
+    val location: GeoFix?,
+)
+
+private val fileNameTime = DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm-ss", Locale.ROOT)
+
+fun fileName(created: ZonedDateTime): String = "scribble-pad-${fileNameTime.format(created)}.png"
+
+==> app/src/main/java/com/github/kusl/scribblepad/ScribblePadApp.kt <==
+package com.github.kusl.scribblepad
+
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+
+class ScribblePadApp : Application() {
+    // Outlives the activity and its ViewModel, so a page write started in onStop always finishes.
+    private val appScope = CoroutineScope(SupervisorJob())
+
+    val pageStore by lazy { PageStore(File(noBackupFilesDir, "page.bin"), appScope) }
+    val settings by lazy { Settings(getSharedPreferences("settings", MODE_PRIVATE)) }
+}
+
+class Settings(private val prefs: SharedPreferences) {
+    private val _location = MutableStateFlow(if (prefs.contains(LOCATION)) prefs.getBoolean(LOCATION, false) else null)
+
+    /** Whether saves are tagged with location; null until the user has been asked. */
+    val location: StateFlow<Boolean?> = _location.asStateFlow()
+
+    fun setLocation(on: Boolean) {
+        prefs.edit().putBoolean(LOCATION, on).apply()
+        _location.value = on
+    }
+
+    private companion object {
+        const val LOCATION = "location"
+    }
+}
+
+fun Context.versionName(): String = runCatching {
+    val info = if (Build.VERSION.SDK_INT >= 33) {
+        packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+    } else {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0)
+    }
+    info.versionName
+}.getOrNull() ?: "dev"
+
+==> app/src/main/java/com/github/kusl/scribblepad/Xmp.kt <==
+package com.github.kusl.scribblepad
+
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
+/** XMP packet with the same dates and location as the EXIF block, for tools that read XMP from PNGs. */
+internal object Xmp {
+    fun encode(meta: ScribbleMetadata): String {
+        val created = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(meta.created.truncatedTo(ChronoUnit.SECONDS))
+        val properties = buildList {
+            add("xmp:CreatorTool" to meta.software)
+            add("xmp:CreateDate" to created)
+            add("xmp:ModifyDate" to created)
+            add("xmp:MetadataDate" to created)
+            add("photoshop:DateCreated" to created)
+            add("exif:DateTimeOriginal" to created)
+            meta.location?.let { fix ->
+                add("exif:GPSVersionID" to "2.3.0.0")
+                add("exif:GPSLatitude" to coordinate(fix.latitude, 'N', 'S'))
+                add("exif:GPSLongitude" to coordinate(fix.longitude, 'E', 'W'))
+                fix.altitude?.let {
+                    add("exif:GPSAltitudeRef" to if (it < 0) "1" else "0")
+                    add("exif:GPSAltitude" to "${(abs(it) * 100).roundToLong()}/100")
+                }
+                fix.accuracy?.let { add("exif:GPSHPositioningError" to "${(it * 100).roundToLong()}/100") }
+                add("exif:GPSMapDatum" to "WGS-84")
+                add("exif:GPSTimeStamp" to DateTimeFormatter.ISO_INSTANT.format(fix.time.truncatedTo(ChronoUnit.MILLIS)))
+            }
+        }
+        val attributes = properties.joinToString("\n") { (name, value) -> "    $name=\"${escape(value)}\"" }
+        return """
+            |<?xpacket begin="${'﻿'}" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            |<x:xmpmeta xmlns:x="adobe:ns:meta/">
+            | <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            |  <rdf:Description rdf:about=""
+            |    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+            |    xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/"
+            |    xmlns:exif="http://ns.adobe.com/exif/1.0/"
+            |$attributes/>
+            | </rdf:RDF>
+            |</x:xmpmeta>
+            |<?xpacket end="w"?>
+        """.trimMargin()
+    }
+
+    /** XMP GPS coordinate: "DDD,MM.mmmmmmK". */
+    fun coordinate(value: Double, positive: Char, negative: Char): String {
+        val microMinutes = (abs(value) * 60_000_000).roundToLong()
+        val degrees = microMinutes / 60_000_000
+        val minutes = microMinutes % 60_000_000
+        return String.format(
+            Locale.ROOT,
+            "%d,%d.%06d%c",
+            degrees,
+            minutes / 1_000_000,
+            minutes % 1_000_000,
+            if (value >= 0) positive else negative,
+        )
+    }
+
+    private fun escape(value: String) = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+}
+
 ==> app/src/main/res/drawable/ic_launcher_foreground.xml <==
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -385,11 +1402,375 @@ fun Pad(strokes: SnapshotStateList<List<Offset>>) {
     <monochrome android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>
 
+==> app/src/test/java/com/github/kusl/scribblepad/PadTest.kt <==
+package com.github.kusl.scribblepad
+
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Compose UI tests, run on the JVM by Robolectric. */
+@RunWith(RobolectricTestRunner::class)
+class PadTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val strokes = mutableStateListOf<List<Offset>>()
+    private val locationOn = mutableStateOf(false)
+    private val saving = mutableStateOf(false)
+    private var saves = 0
+    private var savesTo = 0
+
+    private fun show() = compose.setContent {
+        Pad(
+            strokes = strokes,
+            layer = rememberGraphicsLayer(),
+            locationOn = locationOn.value,
+            saving = saving.value,
+            onUndo = { strokes.removeLastOrNull() },
+            onClear = { strokes.clear() },
+            onToggleLocation = { locationOn.value = !locationOn.value },
+            onSaveTo = { savesTo++ },
+            onSave = { saves++ },
+        )
+    }
+
+    @Test
+    fun drawingAddsStrokesAndUndoRemovesThem() {
+        show()
+        compose.onNodeWithTag(PAPER_TAG).performTouchInput { swipe(Offset(10f, 10f), Offset(200f, 120f)) }
+        compose.onNodeWithTag(PAPER_TAG).performTouchInput { swipe(Offset(30f, 200f), Offset(60f, 260f)) }
+        compose.runOnIdle {
+            assertEquals(2, strokes.size)
+            assertTrue(strokes.all { it.size > 1 })
+        }
+        compose.onNodeWithText("Undo").performClick()
+        compose.runOnIdle { assertEquals(1, strokes.size) }
+        compose.onNodeWithText("Clear").performClick()
+        compose.runOnIdle { assertTrue(strokes.isEmpty()) }
+    }
+
+    @Test
+    fun locationToggleReportsItsState() {
+        show()
+        val location = compose.onNodeWithTag(LOCATION_TAG)
+        location.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Off"))
+        location.performClick()
+        location.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "On"))
+        compose.onNodeWithText("✓ Location").assertExists()
+    }
+
+    @Test
+    fun saveButtonsCallBackAndLockWhileSaving() {
+        show()
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Save to…").performClick()
+        compose.runOnIdle { assertEquals(1 to 1, saves to savesTo) }
+        saving.value = true
+        compose.onNodeWithText("Saving…").assertIsNotEnabled()
+        compose.onNodeWithText("Save to…").assertIsNotEnabled()
+    }
+}
+
+==> app/src/test/java/com/github/kusl/scribblepad/PageStoreTest.kt <==
+package com.github.kusl.scribblepad
+
+import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+class PageStoreTest {
+    private val page = listOf(
+        listOf(Offset(1f, 2f)),
+        listOf(Offset(0f, 0f), Offset(10.5f, -3.25f), Offset(1e6f, 7f)),
+    )
+
+    @Test
+    fun codecRoundTrips() {
+        assertEquals(page, StrokeCodec.decode(StrokeCodec.encode(page)))
+        assertEquals(emptyList<List<Offset>>(), StrokeCodec.decode(StrokeCodec.encode(emptyList())))
+    }
+
+    @Test
+    fun codecDropsEmptyStrokes() {
+        assertEquals(page, StrokeCodec.decode(StrokeCodec.encode(page + listOf(emptyList()))))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun codecRejectsOtherFiles() {
+        StrokeCodec.decode("not a page at all".toByteArray())
+    }
+
+    @Test(expected = Exception::class)
+    fun codecRejectsTruncatedFiles() {
+        val bytes = StrokeCodec.encode(page)
+        StrokeCodec.decode(bytes.copyOf(bytes.size - 3))
+    }
+
+    @Test
+    fun storeSavesAndLoads() = runBlocking {
+        val dir = Files.createTempDirectory("page").toFile()
+        val store = PageStore(File(dir, "page.bin"), CoroutineScope(Dispatchers.Default))
+        assertEquals(emptyList<List<Offset>>(), store.load())
+        store.save(page).join()
+        store.save(page.take(1)).join()
+        assertEquals(page.take(1), PageStore(File(dir, "page.bin"), this).load())
+        assertFalse(File(dir, "page.bin.tmp").exists())
+        dir.deleteRecursively()
+        Unit
+    }
+
+    @Test
+    fun corruptFileLoadsAsEmptyPage() = runBlocking {
+        val file = File.createTempFile("page", ".bin").apply { writeText("garbage") }
+        assertTrue(PageStore(file, this).load().isEmpty())
+        file.delete()
+        Unit
+    }
+}
+
+==> app/src/test/java/com/github/kusl/scribblepad/PngMetadataTest.kt <==
+package com.github.kusl.scribblepad
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.zip.CRC32
+import java.util.zip.Deflater
+
+class PngMetadataTest {
+    private val created = ZonedDateTime.of(2026, 10, 1, 14, 30, 5, 0, ZoneId.of("America/New_York"))
+    private val fix = GeoFix(
+        latitude = 40.446195,
+        longitude = -79.948862,
+        altitude = 312.456,
+        accuracy = 4.5,
+        time = Instant.parse("2026-10-01T18:29:58.250Z"),
+    )
+    private val withLocation = ScribbleMetadata(created, "Scribble Pad 2026.10.01.7", fix)
+    private val withoutLocation = withLocation.copy(location = null)
+
+    @Test
+    fun fileNameUsesLocalTime() {
+        assertEquals("scribble-pad-2026-10-01-14-30-05.png", fileName(created))
+    }
+
+    @Test
+    fun keepsOriginalChunksAndAddsValidOnesAfterHeader() {
+        val original = tinyPng()
+        val chunks = chunks(PngMetadata.embed(original, withLocation))
+        assertEquals(listOf("IHDR", "tIME", "eXIf", "iTXt", "tEXt", "tEXt", "IDAT", "IEND"), chunks.map { it.first })
+        assertEquals(chunks(original).map { it.first to it.second.toList() }, chunks.filter { it.first in setOf("IHDR", "IDAT", "IEND") }.map { it.first to it.second.toList() })
+    }
+
+    @Test
+    fun timeChunkIsUtc() {
+        val time = chunk(PngMetadata.embed(tinyPng(), withLocation), "tIME")
+        val buffer = ByteBuffer.wrap(time)
+        assertEquals(2026, buffer.short.toInt())
+        assertArrayEquals(byteArrayOf(10, 1, 18, 30, 5), ByteArray(5).also { buffer.get(it) })
+    }
+
+    @Test
+    fun textChunksHoldCreationTimeAndSoftware() {
+        val texts = chunks(PngMetadata.embed(tinyPng(), withLocation)).filter { it.first == "tEXt" }
+            .map { String(it.second, Charsets.ISO_8859_1).split('\u0000') }
+        assertEquals(listOf("Creation Time", "Thu, 1 Oct 2026 14:30:05 -0400"), texts[0])
+        assertEquals(listOf("Software", "Scribble Pad 2026.10.01.7"), texts[1])
+    }
+
+    @Test
+    fun exifHasLocalDateTimeOffsetAndGps() {
+        val tiff = Tiff(chunk(PngMetadata.embed(tinyPng(), withLocation), "eXIf"))
+        val ifd0 = tiff.ifd(8)
+        assertEquals("Scribble Pad 2026.10.01.7", tiff.ascii(ifd0.getValue(Exif.TAG_SOFTWARE)))
+        assertEquals("2026:10:01 14:30:05", tiff.ascii(ifd0.getValue(Exif.TAG_DATE_TIME)))
+
+        val exif = tiff.ifd(tiff.long(ifd0.getValue(Exif.TAG_EXIF_IFD)))
+        assertEquals("0232", String(exif.getValue(Exif.TAG_EXIF_VERSION).raw, Charsets.US_ASCII))
+        assertEquals("2026:10:01 14:30:05", tiff.ascii(exif.getValue(Exif.TAG_DATE_TIME_ORIGINAL)))
+        assertEquals("2026:10:01 14:30:05", tiff.ascii(exif.getValue(Exif.TAG_DATE_TIME_DIGITIZED)))
+        assertEquals("-04:00", tiff.ascii(exif.getValue(Exif.TAG_OFFSET_TIME_ORIGINAL)))
+
+        val gps = tiff.ifd(tiff.long(ifd0.getValue(Exif.TAG_GPS_IFD)))
+        assertArrayEquals(byteArrayOf(2, 3, 0, 0), gps.getValue(Exif.TAG_GPS_VERSION).raw)
+        assertEquals("N", tiff.ascii(gps.getValue(Exif.TAG_GPS_LATITUDE_REF)))
+        assertEquals("W", tiff.ascii(gps.getValue(Exif.TAG_GPS_LONGITUDE_REF)))
+        assertEquals(40.446195, tiff.degrees(gps.getValue(Exif.TAG_GPS_LATITUDE)), 1e-6)
+        assertEquals(79.948862, tiff.degrees(gps.getValue(Exif.TAG_GPS_LONGITUDE)), 1e-6)
+        assertArrayEquals(byteArrayOf(0), gps.getValue(Exif.TAG_GPS_ALTITUDE_REF).raw.copyOf(1))
+        assertEquals(312.46, tiff.rationals(gps.getValue(Exif.TAG_GPS_ALTITUDE)).single(), 1e-9)
+        assertEquals(listOf(18.0, 29.0, 58.25), tiff.rationals(gps.getValue(Exif.TAG_GPS_TIME_STAMP)))
+        assertEquals("2026:10:01", tiff.ascii(gps.getValue(Exif.TAG_GPS_DATE_STAMP)))
+        assertEquals("WGS-84", tiff.ascii(gps.getValue(Exif.TAG_GPS_MAP_DATUM)))
+        assertEquals(4.5, tiff.rationals(gps.getValue(Exif.TAG_GPS_H_POSITIONING_ERROR)).single(), 1e-9)
+    }
+
+    @Test
+    fun noLocationMeansNoGpsAnywhere() {
+        val png = PngMetadata.embed(tinyPng(), withoutLocation)
+        val tiff = Tiff(chunk(png, "eXIf"))
+        val ifd0 = tiff.ifd(8)
+        assertNull(ifd0[Exif.TAG_GPS_IFD])
+        assertTrue(Exif.TAG_EXIF_IFD in ifd0)
+        assertFalse(xmp(png).contains("GPS"))
+    }
+
+    @Test
+    fun southernAndEasternHemispheresAndBelowSeaLevel() {
+        val tiff = Tiff(Exif.encode(withLocation.copy(location = fix.copy(latitude = -33.8688, longitude = 151.2093, altitude = -12.0))))
+        val gps = tiff.ifd(tiff.long(tiff.ifd(8).getValue(Exif.TAG_GPS_IFD)))
+        assertEquals("S", tiff.ascii(gps.getValue(Exif.TAG_GPS_LATITUDE_REF)))
+        assertEquals("E", tiff.ascii(gps.getValue(Exif.TAG_GPS_LONGITUDE_REF)))
+        assertEquals(1, gps.getValue(Exif.TAG_GPS_ALTITUDE_REF).raw[0].toInt())
+        assertEquals(12.0, tiff.rationals(gps.getValue(Exif.TAG_GPS_ALTITUDE)).single(), 1e-9)
+    }
+
+    @Test
+    fun degreesMinutesSecondsNeverRoundToSixtySeconds() {
+        assertEquals(listOf(11L to 1L, 0L to 1L, 0L to 10_000L), Exif.degreesMinutesSeconds(10.99999999999))
+        assertEquals(listOf(180L to 1L, 0L to 1L, 0L to 10_000L), Exif.degreesMinutesSeconds(-180.0))
+    }
+
+    @Test
+    fun xmpHasDatesAndCoordinates() {
+        val xmp = xmp(PngMetadata.embed(tinyPng(), withLocation))
+        assertTrue(xmp.contains("xmp:CreateDate=\"2026-10-01T14:30:05-04:00\""))
+        assertTrue(xmp.contains("exif:DateTimeOriginal=\"2026-10-01T14:30:05-04:00\""))
+        assertTrue(xmp.contains("exif:GPSLatitude=\"40,26.771700N\""))
+        assertTrue(xmp.contains("exif:GPSLongitude=\"79,56.931720W\""))
+        assertTrue(xmp.contains("exif:GPSTimeStamp=\"2026-10-01T18:29:58.250Z\""))
+        assertTrue(xmp.startsWith("<?xpacket begin=\"﻿\""))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonPng() {
+        PngMetadata.embed(ByteArray(64), withLocation)
+    }
+
+    private fun xmp(png: ByteArray): String {
+        val data = chunk(png, "iTXt")
+        val keyword = "XML:com.adobe.xmp".toByteArray(Charsets.ISO_8859_1)
+        assertArrayEquals(keyword, data.copyOf(keyword.size))
+        return String(data, keyword.size + 5, data.size - keyword.size - 5, Charsets.UTF_8)
+    }
+
+    private fun chunk(png: ByteArray, type: String) = chunks(png).single { it.first == type }.second
+
+    /** Parses every chunk and checks its CRC. */
+    private fun chunks(png: ByteArray): List<Pair<String, ByteArray>> {
+        val buffer = ByteBuffer.wrap(png, 8, png.size - 8)
+        return buildList {
+            while (buffer.hasRemaining()) {
+                val data = ByteArray(buffer.int)
+                val type = ByteArray(4).also { buffer.get(it) }
+                buffer.get(data)
+                val crc = CRC32().apply { update(type); update(data) }.value.toInt()
+                assertEquals("CRC of ${String(type)}", crc, buffer.int)
+                add(String(type, Charsets.US_ASCII) to data)
+            }
+        }
+    }
+
+    private fun tinyPng(): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+        fun chunk(type: String, data: ByteArray) {
+            val typeBytes = type.toByteArray(Charsets.US_ASCII)
+            out.write(ByteBuffer.allocate(4).putInt(data.size).array())
+            out.write(typeBytes)
+            out.write(data)
+            out.write(ByteBuffer.allocate(4).putInt(CRC32().apply { update(typeBytes); update(data) }.value.toInt()).array())
+        }
+        chunk("IHDR", ByteBuffer.allocate(13).putInt(1).putInt(1).put(8).put(0).put(0).put(0).put(0).array())
+        val deflater = Deflater().apply { setInput(byteArrayOf(0, -1)); finish() }
+        val compressed = ByteArray(64).let { it.copyOf(deflater.deflate(it)) }
+        chunk("IDAT", compressed)
+        chunk("IEND", ByteArray(0))
+        return out.toByteArray()
+    }
+
+    private class Field(val type: Int, val count: Int, val raw: ByteArray)
+
+    /** Just enough of a big-endian TIFF reader to check what Exif.encode wrote. */
+    private class Tiff(private val bytes: ByteArray) {
+        private val buffer = ByteBuffer.wrap(bytes)
+
+        init {
+            assertEquals(0x4D4D, buffer.getShort(0).toInt())
+            assertEquals(42, buffer.getShort(2).toInt())
+            assertEquals(8, buffer.getInt(4))
+        }
+
+        fun ifd(offset: Int): Map<Int, Field> {
+            val count = buffer.getShort(offset).toInt()
+            var previous = -1
+            return (0 until count).associate { i ->
+                val at = offset + 2 + 12 * i
+                val tag = buffer.getShort(at).toInt() and 0xFFFF
+                assertTrue("tags sorted", tag > previous)
+                previous = tag
+                val type = buffer.getShort(at + 2).toInt()
+                val n = buffer.getInt(at + 4)
+                val size = n * when (type) { 1, 2, 7 -> 1; 3 -> 2; 4 -> 4; 5 -> 8; else -> error("type $type") }
+                val start = if (size <= 4) at + 8 else buffer.getInt(at + 8)
+                tag to Field(type, n, bytes.copyOfRange(start, start + size))
+            }.also { assertEquals(0, buffer.getInt(offset + 2 + 12 * count)) }
+        }
+
+        fun ascii(field: Field): String {
+            assertEquals(2, field.type)
+            assertEquals(0, field.raw.last().toInt())
+            return String(field.raw, 0, field.raw.size - 1, Charsets.US_ASCII)
+        }
+
+        fun long(field: Field): Int = ByteBuffer.wrap(field.raw).int
+
+        fun rationals(field: Field): List<Double> {
+            val values = ByteBuffer.wrap(field.raw)
+            return List(field.count) { values.int.toDouble() / values.int }
+        }
+
+        fun degrees(field: Field) = rationals(field).let { (d, m, s) -> d + m / 60 + s / 3600 }
+    }
+}
+
 ==> export.sh <==
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly PROJECT="terlingua-android"
+readonly PROJECT="scribblepad"
 readonly CONTENT_PREFIX="content/"
 readonly SKIP_GLOBS=("docs/*")
 FULL=0
@@ -566,6 +1947,9 @@ main "$@"
 
 ==> gradle.properties <==
 org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+org.gradle.configuration-cache=true
+org.gradle.caching=true
+org.gradle.parallel=true
 
 ==> gradle/gradle-daemon-jvm.properties <==
 #This file is generated by updateDaemonJvm
@@ -583,17 +1967,29 @@ toolchainVersion=25
 
 ==> gradle/libs.versions.toml <==
 [versions]
+# Checked against developer.android.com, kotlinlang.org and GitHub releases on 2026-12-05.
 agp = "9.5.3"
-kotlin = "2.4.20"
-composeBom = "2026.09.00"
+# Kotlin 2.5.0 shipped 2026-12-02; staying on the 2.4 line until AGP and Compose have caught up.
+kotlin = "2.4.21"
+composeBom = "2026.12.00"
 activity = "1.13.0"
 core = "1.19.1"
+lifecycle = "2.11.1"
+junit = "4.13.2"
+# Double-check on Maven Central: first Robolectric line that states SDK 37 support is 4.17.
+robolectric = "4.18.1"
 
 [libraries]
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activity" }
 androidx-core = { group = "androidx.core", name = "core", version.ref = "core" }
+androidx-lifecycle-viewmodel = { group = "androidx.lifecycle", name = "lifecycle-viewmodel", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -602,11 +1998,360 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 ==> gradle/wrapper/gradle-wrapper.properties <==
 distributionBase=GRADLE_USER_HOME
 distributionPath=wrapper/dists
-distributionUrl=https\://services.gradle.org/distributions/gradle-9.8.0-bin.zip
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.3-bin.zip
 networkTimeout=10000
 validateDistributionUrl=true
 zipStoreBase=GRADLE_USER_HOME
 zipStorePath=wrapper/dists
+
+==> gradlew <==
+#!/bin/sh
+
+#
+# Copyright © 2015-2021 the original authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+
+##############################################################################
+#
+#   Gradle start up script for POSIX generated by Gradle.
+#
+#   Important for running:
+#
+#   (1) You need a POSIX-compliant shell to run this script. If your /bin/sh is
+#       noncompliant, but you have some other compliant shell such as ksh or
+#       bash, then to run this script, type that shell name before the whole
+#       command line, like:
+#
+#           ksh Gradle
+#
+#       Busybox and similar reduced shells will NOT work, because this script
+#       requires all of these POSIX shell features:
+#         * functions;
+#         * expansions «$var», «${var}», «${var:-default}», «${var+SET}»,
+#           «${var#prefix}», «${var%suffix}», and «$( cmd )»;
+#         * compound commands having a testable exit status, especially «case»;
+#         * various built-in commands including «command», «set», and «ulimit».
+#
+#   Important for patching:
+#
+#   (2) This script targets any POSIX shell, so it avoids extensions provided
+#       by Bash, Ksh, etc; in particular arrays are avoided.
+#
+#       The "traditional" practice of packing multiple parameters into a
+#       space-separated string is a well documented source of bugs and security
+#       problems, so this is (mostly) avoided, by progressively accumulating
+#       options in "$@", and eventually passing that to Java.
+#
+#       Where the inherited environment variables (DEFAULT_JVM_OPTS, JAVA_OPTS,
+#       and GRADLE_OPTS) rely on word-splitting, this is performed explicitly;
+#       see the in-line comments for details.
+#
+#       There are tweaks for specific operating systems such as AIX, CygWin,
+#       Darwin, MinGW, and NonStop.
+#
+#   (3) This script is generated from the Groovy template
+#       https://github.com/gradle/gradle/blob/HEAD/platforms/jvm/plugins-application/src/main/resources/org/gradle/api/internal/plugins/unixStartScript.txt
+#       within the Gradle project.
+#
+#       You can find Gradle at https://github.com/gradle/gradle/.
+#
+##############################################################################
+
+# Attempt to set APP_HOME
+
+# Resolve links: $0 may be a link
+app_path=$0
+
+# Need this for daisy-chained symlinks.
+while
+    APP_HOME=${app_path%"${app_path##*/}"}  # leaves a trailing /; empty if no leading path
+    [ -h "$app_path" ]
+do
+    ls=$( ls -ld "$app_path" )
+    link=${ls#*' -> '}
+    case $link in             #(
+      /*)   app_path=$link ;; #(
+      *)    app_path=$APP_HOME$link ;;
+    esac
+done
+
+# This is normally unused
+# shellcheck disable=SC2034
+APP_BASE_NAME=${0##*/}
+# Discard cd standard output in case $CDPATH is set (https://github.com/gradle/gradle/issues/25036)
+APP_HOME=$( cd -P "${APP_HOME:-./}" > /dev/null && printf '%s\n' "$PWD" ) || exit
+
+# Use the maximum available, or set MAX_FD != -1 to use that value.
+MAX_FD=maximum
+
+warn () {
+    echo "$*"
+} >&2
+
+die () {
+    echo
+    echo "$*"
+    echo
+    exit 1
+} >&2
+
+# OS specific support (must be 'true' or 'false').
+cygwin=false
+msys=false
+darwin=false
+nonstop=false
+case "$( uname )" in                #(
+  CYGWIN* )         cygwin=true  ;; #(
+  Darwin* )         darwin=true  ;; #(
+  MSYS* | MINGW* )  msys=true    ;; #(
+  NONSTOP* )        nonstop=true ;;
+esac
+
+CLASSPATH="\\\"\\\""
+
+
+# Determine the Java command to use to start the JVM.
+if [ -n "$JAVA_HOME" ] ; then
+    if [ -x "$JAVA_HOME/jre/sh/java" ] ; then
+        # IBM's JDK on AIX uses strange locations for the executables
+        JAVACMD=$JAVA_HOME/jre/sh/java
+    else
+        JAVACMD=$JAVA_HOME/bin/java
+    fi
+    if [ ! -x "$JAVACMD" ] ; then
+        die "ERROR: JAVA_HOME is set to an invalid directory: $JAVA_HOME
+
+Please set the JAVA_HOME variable in your environment to match the
+location of your Java installation."
+    fi
+else
+    JAVACMD=java
+    if ! command -v java >/dev/null 2>&1
+    then
+        die "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
+
+Please set the JAVA_HOME variable in your environment to match the
+location of your Java installation."
+    fi
+fi
+
+# Increase the maximum file descriptors if we can.
+if ! "$cygwin" && ! "$darwin" && ! "$nonstop" ; then
+    case $MAX_FD in #(
+      max*)
+        # In POSIX sh, ulimit -H is undefined. That's why the result is checked to see if it worked.
+        # shellcheck disable=SC2039,SC3045
+        MAX_FD=$( ulimit -H -n ) ||
+            warn "Could not query maximum file descriptor limit"
+    esac
+    case $MAX_FD in  #(
+      '' | soft) :;; #(
+      *)
+        # In POSIX sh, ulimit -n is undefined. That's why the result is checked to see if it worked.
+        # shellcheck disable=SC2039,SC3045
+        ulimit -n "$MAX_FD" ||
+            warn "Could not set maximum file descriptor limit to $MAX_FD"
+    esac
+fi
+
+# Collect all arguments for the java command, stacking in reverse order:
+#   * args from the command line
+#   * the main class name
+#   * -classpath
+#   * -D...appname settings
+#   * --module-path (only if needed)
+#   * DEFAULT_JVM_OPTS, JAVA_OPTS, and GRADLE_OPTS environment variables.
+
+# For Cygwin or MSYS, switch paths to Windows format before running java
+if "$cygwin" || "$msys" ; then
+    APP_HOME=$( cygpath --path --mixed "$APP_HOME" )
+    CLASSPATH=$( cygpath --path --mixed "$CLASSPATH" )
+
+    JAVACMD=$( cygpath --unix "$JAVACMD" )
+
+    # Now convert the arguments - kludge to limit ourselves to /bin/sh
+    for arg do
+        if
+            case $arg in                                #(
+              -*)   false ;;                            # don't mess with options #(
+              /?*)  t=${arg#/} t=/${t%%/*}              # looks like a POSIX filepath
+                    [ -e "$t" ] ;;                      #(
+              *)    false ;;
+            esac
+        then
+            arg=$( cygpath --path --ignore --mixed "$arg" )
+        fi
+        # Roll the args list around exactly as many times as the number of
+        # args, so each arg winds up back in the position where it started, but
+        # possibly modified.
+        #
+        # NB: a `for` loop captures its iteration list before it begins, so
+        # changing the positional parameters here affects neither the number of
+        # iterations, nor the values presented in `arg`.
+        shift                   # remove old arg
+        set -- "$@" "$arg"      # push replacement arg
+    done
+fi
+
+
+# Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
+DEFAULT_JVM_OPTS='"-Xmx64m" "-Xms64m"'
+
+# Collect all arguments for the java command:
+#   * DEFAULT_JVM_OPTS, JAVA_OPTS, and optsEnvironmentVar are not allowed to contain shell fragments,
+#     and any embedded shellness will be escaped.
+#   * For example: A user cannot expect ${Hostname} to be expanded, as it is an environment variable and will be
+#     treated as '${Hostname}' itself on the command line.
+
+set -- \
+        "-Dorg.gradle.appname=$APP_BASE_NAME" \
+        -classpath "$CLASSPATH" \
+        -jar "$APP_HOME/gradle/wrapper/gradle-wrapper.jar" \
+        "$@"
+
+# Stop when "xargs" is not available.
+if ! command -v xargs >/dev/null 2>&1
+then
+    die "xargs is not available"
+fi
+
+# Use "xargs" to parse quoted args.
+#
+# With -n1 it outputs one arg per line, with the quotes and backslashes removed.
+#
+# In Bash we could simply go:
+#
+#   readarray ARGS < <( xargs -n1 <<<"$var" ) &&
+#   set -- "${ARGS[@]}" "$@"
+#
+# but POSIX shell has neither arrays nor command substitution, so instead we
+# post-process each arg (as a line of input to sed) to backslash-escape any
+# character that might be a shell metacharacter, then use eval to reverse
+# that process (while maintaining the separation between arguments), and wrap
+# the whole thing up as a single "set" statement.
+#
+# This will of course break if any of these variables contains a newline or
+# an unmatched quote.
+#
+
+eval "set -- $(
+        printf '%s\n' "$DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS" |
+        xargs -n1 |
+        sed ' s~[^-[:alnum:]+,./:=@_]~\\&~g; ' |
+        tr '\n' ' '
+    )" '"$@"'
+
+exec "$JAVACMD" "$@"
+
+==> gradlew.bat <==
+@rem
+@rem Copyright 2015 the original author or authors.
+@rem
+@rem Licensed under the Apache License, Version 2.0 (the "License");
+@rem you may not use this file except in compliance with the License.
+@rem You may obtain a copy of the License at
+@rem
+@rem      https://www.apache.org/licenses/LICENSE-2.0
+@rem
+@rem Unless required by applicable law or agreed to in writing, software
+@rem distributed under the License is distributed on an "AS IS" BASIS,
+@rem WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+@rem See the License for the specific language governing permissions and
+@rem limitations under the License.
+@rem
+@rem SPDX-License-Identifier: Apache-2.0
+@rem
+
+@if "%DEBUG%"=="" @echo off
+@rem ##########################################################################
+@rem
+@rem  Gradle startup script for Windows
+@rem
+@rem ##########################################################################
+
+@rem Set local scope for the variables with windows NT shell
+if "%OS%"=="Windows_NT" setlocal
+
+set DIRNAME=%~dp0
+if "%DIRNAME%"=="" set DIRNAME=.
+@rem This is normally unused
+set APP_BASE_NAME=%~n0
+set APP_HOME=%DIRNAME%
+
+@rem Resolve any "." and ".." in APP_HOME to make it shorter.
+for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi
+
+@rem Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
+set DEFAULT_JVM_OPTS="-Xmx64m" "-Xms64m"
+
+@rem Find java.exe
+if defined JAVA_HOME goto findJavaFromJavaHome
+
+set JAVA_EXE=java.exe
+%JAVA_EXE% -version >NUL 2>&1
+if %ERRORLEVEL% equ 0 goto execute
+
+echo. 1>&2
+echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH. 1>&2
+echo. 1>&2
+echo Please set the JAVA_HOME variable in your environment to match the 1>&2
+echo location of your Java installation. 1>&2
+
+goto fail
+
+:findJavaFromJavaHome
+set JAVA_HOME=%JAVA_HOME:"=%
+set JAVA_EXE=%JAVA_HOME%/bin/java.exe
+
+if exist "%JAVA_EXE%" goto execute
+
+echo. 1>&2
+echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME% 1>&2
+echo. 1>&2
+echo Please set the JAVA_HOME variable in your environment to match the 1>&2
+echo location of your Java installation. 1>&2
+
+goto fail
+
+:execute
+@rem Setup the command line
+
+set CLASSPATH=
+
+
+@rem Execute Gradle
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" -jar "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" %*
+
+:end
+@rem End local scope for the variables with windows NT shell
+if %ERRORLEVEL% equ 0 goto mainEnd
+
+:fail
+rem Set variable GRADLE_EXIT_CONSOLE if you need the _script_ return code instead of
+rem the _cmd.exe /c_ return code!
+set EXIT_CODE=%ERRORLEVEL%
+if %EXIT_CODE% equ 0 set EXIT_CODE=1
+if not ""=="%GRADLE_EXIT_CONSOLE%" exit %EXIT_CODE%
+exit /b %EXIT_CODE%
+
+:mainEnd
+if "%OS%"=="Windows_NT" endlocal
+
+:omega
 
 ==> settings.gradle.kts <==
 pluginManagement {

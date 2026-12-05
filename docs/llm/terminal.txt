@@ -17,4 +17,66 @@ Wrote /home/kushal/src/kotlin/scribblepad/docs/llm/dump.txt: 23436 bytes, ~5859 
 real	0m0.095s
 user	0m0.032s
 sys	0m0.062s
+kushal@fedora:~/src/kotlin/scribblepad$ git apply --stat ~/Downloads/scribblepad
+scribblepad-refactor.patch  scribblepad.zip             
+kushal@fedora:~/src/kotlin/scribblepad$ git apply --stat ~/Downloads/scribblepad-refactor.patch
+ .gitattributes                                     |    6 
+ .github/dependabot.yml                             |   16 
+ .github/workflows/pr-check.yml                     |   27 
+ .github/workflows/release.yml                      |   91 +
+ README.md                                          |  103 +
+ app/build.gradle.kts                               |   54 +
+ app/src/main/AndroidManifest.xml                   |    9 
+ app/src/main/java/com/example/scribblepad/Pad.kt   |  129 -
+ .../main/java/com/github/kusl/scribblepad/Exif.kt  |  156 ++
+ .../java/com/github/kusl/scribblepad/Locator.kt    |   77 +
+ .../com/github/kusl/scribblepad/MainActivity.kt    |   19 
+ .../main/java/com/github/kusl/scribblepad/Pad.kt   |  239 +++
+ .../com/github/kusl/scribblepad/PadViewModel.kt    |   50 +
+ .../java/com/github/kusl/scribblepad/PageStore.kt  |   70 +
+ .../com/github/kusl/scribblepad/PngExporter.kt     |   28 
+ .../com/github/kusl/scribblepad/PngMetadata.kt     |   66 +
+ .../github/kusl/scribblepad/ScribbleMetadata.kt    |   26 
+ .../com/github/kusl/scribblepad/ScribblePadApp.kt  |   47 
+ .../main/java/com/github/kusl/scribblepad/Xmp.kt   |   69 +
+ .../java/com/github/kusl/scribblepad/PadTest.kt    |   84 +
+ .../com/github/kusl/scribblepad/PageStoreTest.kt   |   62 +
+ .../com/github/kusl/scribblepad/PngMetadataTest.kt |  212 ++
+ docs/architecture.md                               |  114 +
+ docs/llm/dump.txt                                  | 1893 +++++++++++++++++++-
+ export.sh                                          |    2 
+ gradle.properties                                  |    3 
+ gradle/libs.versions.toml                          |   16 
+ gradle/wrapper/gradle-wrapper.jar                  |  Bin
+ gradle/wrapper/gradle-wrapper.properties           |    2 
+ gradlew                                            |  251 +++
+ gradlew.bat                                        |   94 +
+ 31 files changed, 3749 insertions(+), 266 deletions(-)
+kushal@fedora:~/src/kotlin/scribblepad$ git apply --check ~/Downloads/scribblepad-refactor.patch
+error: patch failed: docs/llm/dump.txt:1
+error: docs/llm/dump.txt: patch does not apply
+kushal@fedora:~/src/kotlin/scribblepad$ git apply --check ~/Downloads/scribblepad-refactor.patch
+error: patch failed: docs/llm/dump.txt:1
+error: docs/llm/dump.txt: patch does not apply
+kushal@fedora:~/src/kotlin/scribblepad$ git apply --exclude=docs/llm/dump.txt --check ~/Downloads/scribblepad-refactor.patch
+kushal@fedora:~/src/kotlin/scribblepad$ git apply --exclude=docs/llm/dump.txt ~/Downloads/scribblepad-refactor.patch
+kushal@fedora:~/src/kotlin/scribblepad$ cd ~/src/kotlin/scribblepad/; time bash export.sh
+Wrote /home/kushal/src/kotlin/scribblepad/docs/llm/dump.txt: 92689 bytes, ~23172 tokens
+  git-tracked files in tree: 37
+  exported text files: 32, content files (tree only): 0, path only: 1
+  largest exported:
+       10320  README.md
+       10213  app/src/main/java/com/github/kusl/scribblepad/Pad.kt
+       10028  app/src/test/java/com/github/kusl/scribblepad/PngMetadataTest.kt
+        8733  gradlew
+        6577  app/src/main/java/com/github/kusl/scribblepad/Exif.kt
+        4799  export.sh
+        3535  app/src/main/java/com/github/kusl/scribblepad/Locator.kt
+        3224  app/src/test/java/com/github/kusl/scribblepad/PadTest.kt
+        3059  .github/workflows/release.yml
+        2993  app/src/main/java/com/github/kusl/scribblepad/Xmp.kt
+
+real	0m0.191s
+user	0m0.080s
+sys	0m0.116s
 kushal@fedora:~/src/kotlin/scribblepad$ 
