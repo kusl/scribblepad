@@ -196,4 +196,5 @@ Wrote /home/kushal/src/kotlin/scribblepad/docs/llm/dump.txt: 93343 bytes, ~23335
 real	0m0.181s
 user	0m0.068s
 sys	0m0.118s
+kushal@fedora:~/src/kotlin/scribblepad$ git apply ~/Downloads/0001-Read-the-signing-certificate-digest-from-any-apksign.patch
 kushal@fedora:~/src/kotlin/scribblepad$ 

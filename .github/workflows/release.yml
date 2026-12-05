@@ -63,8 +63,14 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           sha256sum "$apk" > "$apk.sha256"
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
-          cert="$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          if [ -z "$cert" ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
+          # The signer label varies with apksigner version and signature scheme, so match any "certificate SHA-256 digest" line.
+          certs="$("$apksigner" verify --verbose --print-certs "$apk" 2>/dev/null)"
+          cert="$(printf '%s\n' "$certs" | sed -n 's/.*certificate SHA-256 digest: *//p' | head -n 1 | tr -d '[:space:]')"
+          if [ -z "$cert" ]; then
+            printf '%s\n' "$certs"
+            echo "::error::Could not read the signing certificate"
+            exit 1
+          fi
           {
             echo "apk=$apk"
             echo "cert=$cert"
