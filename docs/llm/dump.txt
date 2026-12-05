@@ -1,4 +1,4 @@
-# scribblepad export 2026-12-05T23:00:19Z
+# scribblepad export 2026-12-05T23:03:09Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -51,6 +51,7 @@ docs/
     claude/
       artifacts/
         0001-Compile-against-Android-37.1-for-Compose-1.13.patch
+        0001-Import-the-assert-extension-in-PadTest.patch
         scribblepad-refactor.patch
         scribblepad.zip
       prompts/
@@ -1419,6 +1420,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
