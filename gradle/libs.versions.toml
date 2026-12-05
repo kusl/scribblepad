@@ -2,7 +2,7 @@
 # Checked against developer.android.com, kotlinlang.org and GitHub releases on 2026-12-05.
 agp = "9.5.3"
 # Kotlin 2.5.0 shipped 2026-12-02; staying on the 2.4 line until AGP and Compose have caught up.
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 composeBom = "2026.12.00"
 activity = "1.13.0"
 core = "1.19.1"
